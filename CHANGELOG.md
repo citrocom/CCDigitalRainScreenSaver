@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 – 2026-12-15
+
+- Settings dialog translated into German, French, Spanish, Italian, Portuguese, Dutch, Polish and
+  Russian; follows the system language or can be selected in the dialog (new "Language" option)
+- Tool tips for all options of the settings dialog
+- Falling and large messages are now enabled by default
+- Settings dialog layout: wider color selection, color swatch next to the "Pick..." button
+
 ## 1.2.0 – 2026-12-15
 
 - Renamed from CCMatrixScreenSaver to CCDigitalRainScreenSaver

@@ -41,14 +41,12 @@ enum class MonitorMode : int {
 };
 
 struct ColorPreset {
-    const wchar_t* name;
+    const wchar_t* name; // English name (the dialog uses the translations from i18n)
     COLORREF color;
 };
 
 extern const ColorPreset kColorPresets[];
 extern const int kColorPresetCount; // index kColorPresetCount == "Custom"
-
-const wchar_t* CharSetName(CharSet cs);
 
 struct Settings {
     Settings() { LoadTemplates(); LoadLargeTemplates(); }
@@ -65,11 +63,12 @@ struct Settings {
     int mutation = 4;      // 0..10 (how often characters change)
     MonitorMode monitorMode = MonitorMode::All;
     std::wstring monitorDevice; // e.g. \\.\DISPLAY2 (MonitorMode::Specific)
-    bool messagesEnabled = false;
+    std::wstring language;      // settings dialog language code, empty = system language
+    bool messagesEnabled = true;
     int messageFrequency = 11; // 1..kFrequencyLevels
     std::array<std::wstring, kMaxMessages> messages;          // falling messages
     std::array<bool, kMaxMessages> messageOn{};               // each text can be switched off
-    bool largeEnabled = false;
+    bool largeEnabled = true;
     int largeFrequency = 9;   // 1..kFrequencyLevels
     int largeDuration = 6;    // seconds
     std::array<std::wstring, kMaxMessages> largeMessages;     // large messages across the screen

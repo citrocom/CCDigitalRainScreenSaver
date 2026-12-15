@@ -46,123 +46,125 @@ BEGIN
     END
 END
 
-IDD_CONFIG DIALOGEX 0, 0, 506, 274
+IDD_CONFIG DIALOGEX 0, 0, 526, 290
 STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "CCDigitalRainScreenSaver Settings"
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    GROUPBOX        "Appearance", -1, 7, 7, 160, 106
-    LTEXT           "Color:", -1, 14, 22, 50, 8
-    COMBOBOX        IDC_COLOR_PRESET, 66, 20, 62, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    PUSHBUTTON      "Pick...", IDC_COLOR_CUSTOM, 130, 19, 30, 14
-    LTEXT           "", IDC_COLOR_SWATCH, 14, 34, 146, 4, SS_NOTIFY
-    LTEXT           "Characters:", -1, 14, 46, 50, 8
-    COMBOBOX        IDC_CHARSET, 66, 44, 94, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    AUTOCHECKBOX    "Mirrored characters (as in the film)", IDC_MIRRORED, 14, 61, 146, 10
-    AUTOCHECKBOX    "Bright leading characters", IDC_BRIGHT_HEADS, 14, 74, 146, 10
-    LTEXT           "Character size:", -1, 14, 92, 50, 8
-    CONTROL         "", IDC_CHARSIZE, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 62, 89, 80, 15
-    RTEXT           "20", IDC_CHARSIZE_VAL, 142, 92, 18, 8
+    GROUPBOX        "Appearance", IDC_GRP_APPEARANCE, 7, 7, 180, 116
+    LTEXT           "Color:", IDC_LBL_COLOR, 14, 22, 60, 8
+    COMBOBOX        IDC_COLOR_PRESET, 76, 20, 104, 160, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON      "Pick...", IDC_COLOR_CUSTOM, 130, 36, 50, 14
+    LTEXT           "", IDC_COLOR_SWATCH, 76, 37, 50, 12, SS_NOTIFY | WS_BORDER
+    LTEXT           "Characters:", IDC_LBL_CHARS, 14, 56, 60, 8
+    COMBOBOX        IDC_CHARSET, 76, 54, 104, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX    "Mirrored characters (as in the film)", IDC_MIRRORED, 14, 71, 166, 10
+    AUTOCHECKBOX    "Bright leading characters", IDC_BRIGHT_HEADS, 14, 84, 166, 10
+    LTEXT           "Character size:", IDC_LBL_SIZE, 14, 102, 60, 8
+    CONTROL         "", IDC_CHARSIZE, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 72, 99, 86, 15
+    RTEXT           "20", IDC_CHARSIZE_VAL, 158, 102, 22, 8
 
-    GROUPBOX        "Animation", -1, 7, 117, 160, 96
-    LTEXT           "Speed:", -1, 14, 132, 50, 8
-    CONTROL         "", IDC_SPEED, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 62, 129, 80, 15
-    RTEXT           "15", IDC_SPEED_VAL, 142, 132, 18, 8
-    LTEXT           "Density:", -1, 14, 150, 50, 8
-    CONTROL         "", IDC_DENSITY, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 62, 147, 80, 15
-    RTEXT           "6", IDC_DENSITY_VAL, 142, 150, 18, 8
-    LTEXT           "Trail length:", -1, 14, 168, 50, 8
-    CONTROL         "", IDC_TRAIL, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 62, 165, 80, 15
-    RTEXT           "5", IDC_TRAIL_VAL, 142, 168, 18, 8
-    LTEXT           "Char. changes:", -1, 14, 186, 50, 8
-    CONTROL         "", IDC_MUTATION, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 62, 183, 80, 15
-    RTEXT           "4", IDC_MUTATION_VAL, 142, 186, 18, 8
+    GROUPBOX        "Animation", IDC_GRP_ANIM, 7, 127, 180, 82
+    LTEXT           "Speed:", IDC_LBL_SPEED, 14, 142, 60, 8
+    CONTROL         "", IDC_SPEED, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 72, 139, 86, 15
+    RTEXT           "15", IDC_SPEED_VAL, 158, 142, 22, 8
+    LTEXT           "Density:", IDC_LBL_DENSITY, 14, 158, 60, 8
+    CONTROL         "", IDC_DENSITY, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 72, 155, 86, 15
+    RTEXT           "6", IDC_DENSITY_VAL, 158, 158, 22, 8
+    LTEXT           "Trail length:", IDC_LBL_TRAIL, 14, 174, 60, 8
+    CONTROL         "", IDC_TRAIL, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 72, 171, 86, 15
+    RTEXT           "5", IDC_TRAIL_VAL, 158, 174, 22, 8
+    LTEXT           "Char. changes:", IDC_LBL_CHANGES, 14, 190, 60, 8
+    CONTROL         "", IDC_MUTATION, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 72, 187, 86, 15
+    RTEXT           "4", IDC_MUTATION_VAL, 158, 190, 22, 8
 
-    GROUPBOX        "Display", -1, 7, 217, 160, 30
-    COMBOBOX        IDC_MONITOR, 14, 228, 146, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    GROUPBOX        "Display", IDC_GRP_DISPLAY, 7, 213, 180, 47
+    COMBOBOX        IDC_MONITOR, 14, 224, 166, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Language:", IDC_LBL_LANGUAGE, 14, 243, 60, 8
+    COMBOBOX        IDC_LANGUAGE, 76, 241, 104, 150, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
-    GROUPBOX        "Falling messages", -1, 174, 7, 159, 240
-    AUTOCHECKBOX    "Show falling messages", IDC_MSG_ENABLE, 181, 20, 100, 10
-    PUSHBUTTON      "Templates", IDC_MSG_TEMPLATES, 284, 18, 42, 13
-    LTEXT           "Frequency:", -1, 181, 37, 36, 8
-    CONTROL         "", IDC_MSG_FREQ, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 218, 34, 78, 15
-    RTEXT           "", IDC_MSG_FREQ_VAL, 296, 37, 30, 8
-    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 0, 181, 71, 10, 10
-    RTEXT           "1", -1, 191, 72, 10, 8
-    EDITTEXT        IDC_MSG_FIRST + 0, 203, 70, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 1, 181, 86, 10, 10
-    RTEXT           "2", -1, 191, 87, 10, 8
-    EDITTEXT        IDC_MSG_FIRST + 1, 203, 85, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 2, 181, 101, 10, 10
-    RTEXT           "3", -1, 191, 102, 10, 8
-    EDITTEXT        IDC_MSG_FIRST + 2, 203, 100, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 3, 181, 116, 10, 10
-    RTEXT           "4", -1, 191, 117, 10, 8
-    EDITTEXT        IDC_MSG_FIRST + 3, 203, 115, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 4, 181, 131, 10, 10
-    RTEXT           "5", -1, 191, 132, 10, 8
-    EDITTEXT        IDC_MSG_FIRST + 4, 203, 130, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 5, 181, 146, 10, 10
-    RTEXT           "6", -1, 191, 147, 10, 8
-    EDITTEXT        IDC_MSG_FIRST + 5, 203, 145, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 6, 181, 161, 10, 10
-    RTEXT           "7", -1, 191, 162, 10, 8
-    EDITTEXT        IDC_MSG_FIRST + 6, 203, 160, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 7, 181, 176, 10, 10
-    RTEXT           "8", -1, 191, 177, 10, 8
-    EDITTEXT        IDC_MSG_FIRST + 7, 203, 175, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 8, 181, 191, 10, 10
-    RTEXT           "9", -1, 191, 192, 10, 8
-    EDITTEXT        IDC_MSG_FIRST + 8, 203, 190, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 9, 181, 206, 10, 10
-    RTEXT           "10", -1, 191, 207, 10, 8
-    EDITTEXT        IDC_MSG_FIRST + 9, 203, 205, 123, 12, ES_AUTOHSCROLL
-    LTEXT           "Written vertically in random columns. Max. 80 characters; unchecked lines are skipped.", -1, 181, 222, 145, 22
+    GROUPBOX        "Falling messages", IDC_GRP_FALLING, 194, 7, 159, 253
+    AUTOCHECKBOX    "Show", IDC_MSG_ENABLE, 201, 20, 96, 10
+    PUSHBUTTON      "Templates", IDC_MSG_TEMPLATES, 300, 18, 46, 13
+    LTEXT           "Frequency:", IDC_LBL_MSG_FREQ, 201, 37, 42, 8
+    CONTROL         "", IDC_MSG_FREQ, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 242, 34, 72, 15
+    RTEXT           "", IDC_MSG_FREQ_VAL, 314, 37, 32, 8
+    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 0, 201, 71, 10, 10
+    RTEXT           "1", -1, 211, 72, 10, 8
+    EDITTEXT        IDC_MSG_FIRST + 0, 223, 70, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 1, 201, 86, 10, 10
+    RTEXT           "2", -1, 211, 87, 10, 8
+    EDITTEXT        IDC_MSG_FIRST + 1, 223, 85, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 2, 201, 101, 10, 10
+    RTEXT           "3", -1, 211, 102, 10, 8
+    EDITTEXT        IDC_MSG_FIRST + 2, 223, 100, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 3, 201, 116, 10, 10
+    RTEXT           "4", -1, 211, 117, 10, 8
+    EDITTEXT        IDC_MSG_FIRST + 3, 223, 115, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 4, 201, 131, 10, 10
+    RTEXT           "5", -1, 211, 132, 10, 8
+    EDITTEXT        IDC_MSG_FIRST + 4, 223, 130, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 5, 201, 146, 10, 10
+    RTEXT           "6", -1, 211, 147, 10, 8
+    EDITTEXT        IDC_MSG_FIRST + 5, 223, 145, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 6, 201, 161, 10, 10
+    RTEXT           "7", -1, 211, 162, 10, 8
+    EDITTEXT        IDC_MSG_FIRST + 6, 223, 160, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 7, 201, 176, 10, 10
+    RTEXT           "8", -1, 211, 177, 10, 8
+    EDITTEXT        IDC_MSG_FIRST + 7, 223, 175, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 8, 201, 191, 10, 10
+    RTEXT           "9", -1, 211, 192, 10, 8
+    EDITTEXT        IDC_MSG_FIRST + 8, 223, 190, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_MSG_ON_FIRST + 9, 201, 206, 10, 10
+    RTEXT           "10", -1, 211, 207, 10, 8
+    EDITTEXT        IDC_MSG_FIRST + 9, 223, 205, 123, 12, ES_AUTOHSCROLL
+    LTEXT           "", IDC_HINT_FALLING, 201, 222, 140, 34
 
-    GROUPBOX        "Large messages", -1, 340, 7, 159, 240
-    AUTOCHECKBOX    "Show large messages", IDC_LARGE_ENABLE, 347, 20, 100, 10
-    PUSHBUTTON      "Templates", IDC_LARGE_TEMPLATES, 450, 18, 42, 13
-    LTEXT           "Frequency:", -1, 347, 37, 36, 8
-    CONTROL         "", IDC_LARGE_FREQ, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 384, 34, 78, 15
-    RTEXT           "", IDC_LARGE_FREQ_VAL, 462, 37, 30, 8
-    LTEXT           "Duration:", -1, 347, 52, 36, 8
-    CONTROL         "", IDC_LARGE_DUR, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 384, 49, 78, 15
-    RTEXT           "", IDC_LARGE_DUR_VAL, 462, 52, 30, 8
-    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 0, 347, 71, 10, 10
-    RTEXT           "1", -1, 357, 72, 10, 8
-    EDITTEXT        IDC_LARGE_FIRST + 0, 369, 70, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 1, 347, 86, 10, 10
-    RTEXT           "2", -1, 357, 87, 10, 8
-    EDITTEXT        IDC_LARGE_FIRST + 1, 369, 85, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 2, 347, 101, 10, 10
-    RTEXT           "3", -1, 357, 102, 10, 8
-    EDITTEXT        IDC_LARGE_FIRST + 2, 369, 100, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 3, 347, 116, 10, 10
-    RTEXT           "4", -1, 357, 117, 10, 8
-    EDITTEXT        IDC_LARGE_FIRST + 3, 369, 115, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 4, 347, 131, 10, 10
-    RTEXT           "5", -1, 357, 132, 10, 8
-    EDITTEXT        IDC_LARGE_FIRST + 4, 369, 130, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 5, 347, 146, 10, 10
-    RTEXT           "6", -1, 357, 147, 10, 8
-    EDITTEXT        IDC_LARGE_FIRST + 5, 369, 145, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 6, 347, 161, 10, 10
-    RTEXT           "7", -1, 357, 162, 10, 8
-    EDITTEXT        IDC_LARGE_FIRST + 6, 369, 160, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 7, 347, 176, 10, 10
-    RTEXT           "8", -1, 357, 177, 10, 8
-    EDITTEXT        IDC_LARGE_FIRST + 7, 369, 175, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 8, 347, 191, 10, 10
-    RTEXT           "9", -1, 357, 192, 10, 8
-    EDITTEXT        IDC_LARGE_FIRST + 8, 369, 190, 123, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 9, 347, 206, 10, 10
-    RTEXT           "10", -1, 357, 207, 10, 8
-    EDITTEXT        IDC_LARGE_FIRST + 9, 369, 205, 123, 12, ES_AUTOHSCROLL
-    LTEXT           "Shown across the screen with highlighted characters. Short texts look best.", -1, 347, 222, 145, 22
+    GROUPBOX        "Large messages", IDC_GRP_LARGE, 360, 7, 159, 253
+    AUTOCHECKBOX    "Show", IDC_LARGE_ENABLE, 367, 20, 96, 10
+    PUSHBUTTON      "Templates", IDC_LARGE_TEMPLATES, 466, 18, 46, 13
+    LTEXT           "Frequency:", IDC_LBL_LARGE_FREQ, 367, 37, 42, 8
+    CONTROL         "", IDC_LARGE_FREQ, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 408, 34, 72, 15
+    RTEXT           "", IDC_LARGE_FREQ_VAL, 480, 37, 32, 8
+    LTEXT           "Duration:", IDC_LBL_LARGE_DUR, 367, 52, 42, 8
+    CONTROL         "", IDC_LARGE_DUR, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 408, 49, 72, 15
+    RTEXT           "", IDC_LARGE_DUR_VAL, 480, 52, 32, 8
+    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 0, 367, 71, 10, 10
+    RTEXT           "1", -1, 377, 72, 10, 8
+    EDITTEXT        IDC_LARGE_FIRST + 0, 389, 70, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 1, 367, 86, 10, 10
+    RTEXT           "2", -1, 377, 87, 10, 8
+    EDITTEXT        IDC_LARGE_FIRST + 1, 389, 85, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 2, 367, 101, 10, 10
+    RTEXT           "3", -1, 377, 102, 10, 8
+    EDITTEXT        IDC_LARGE_FIRST + 2, 389, 100, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 3, 367, 116, 10, 10
+    RTEXT           "4", -1, 377, 117, 10, 8
+    EDITTEXT        IDC_LARGE_FIRST + 3, 389, 115, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 4, 367, 131, 10, 10
+    RTEXT           "5", -1, 377, 132, 10, 8
+    EDITTEXT        IDC_LARGE_FIRST + 4, 389, 130, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 5, 367, 146, 10, 10
+    RTEXT           "6", -1, 377, 147, 10, 8
+    EDITTEXT        IDC_LARGE_FIRST + 5, 389, 145, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 6, 367, 161, 10, 10
+    RTEXT           "7", -1, 377, 162, 10, 8
+    EDITTEXT        IDC_LARGE_FIRST + 6, 389, 160, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 7, 367, 176, 10, 10
+    RTEXT           "8", -1, 377, 177, 10, 8
+    EDITTEXT        IDC_LARGE_FIRST + 7, 389, 175, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 8, 367, 191, 10, 10
+    RTEXT           "9", -1, 377, 192, 10, 8
+    EDITTEXT        IDC_LARGE_FIRST + 8, 389, 190, 123, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", IDC_LARGE_ON_FIRST + 9, 367, 206, 10, 10
+    RTEXT           "10", -1, 377, 207, 10, 8
+    EDITTEXT        IDC_LARGE_FIRST + 9, 389, 205, 123, 12, ES_AUTOHSCROLL
+    LTEXT           "", IDC_HINT_LARGE, 367, 222, 140, 34
 
-    LTEXT           "", IDC_VERSION, 7, 251, 160, 18
-    PUSHBUTTON      "Defaults", IDC_DEFAULTS, 311, 253, 44, 14
-    PUSHBUTTON      "Test", IDC_TEST, 359, 253, 44, 14
-    DEFPUSHBUTTON   "OK", IDOK, 407, 253, 44, 14
-    PUSHBUTTON      "Cancel", IDCANCEL, 455, 253, 44, 14
+    LTEXT           "", IDC_VERSION, 7, 266, 180, 18
+    PUSHBUTTON      "Defaults", IDC_DEFAULTS, 307, 269, 50, 14
+    PUSHBUTTON      "Test", IDC_TEST, 361, 269, 50, 14
+    DEFPUSHBUTTON   "OK", IDOK, 415, 269, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 469, 269, 50, 14
 END

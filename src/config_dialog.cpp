@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "i18n.h"
 #include "resource.h"
 #include "saver.h"
 #include "settings.h"
@@ -24,6 +25,43 @@ struct DialogState {
     std::vector<MonitorInfo> monitors;
     HBRUSH swatchBrush = nullptr;
     COLORREF customColors[16] = {};
+    HWND tooltip = nullptr;
+};
+
+static_assert(S_COLOR_CUSTOM - S_COLOR_0 == 9, "nine color presets expected");
+
+// Static texts of the dialog
+struct TextDef {
+    int id;
+    StringId text;
+};
+
+const TextDef kTexts[] = {
+    {IDC_GRP_APPEARANCE, S_GRP_APPEARANCE}, {IDC_LBL_COLOR, S_LBL_COLOR},       {IDC_COLOR_CUSTOM, S_BTN_PICK},
+    {IDC_LBL_CHARS, S_LBL_CHARS},           {IDC_MIRRORED, S_CHK_MIRRORED},     {IDC_BRIGHT_HEADS, S_CHK_BRIGHT},
+    {IDC_LBL_SIZE, S_LBL_SIZE},             {IDC_GRP_ANIM, S_GRP_ANIM},         {IDC_LBL_SPEED, S_LBL_SPEED},
+    {IDC_LBL_DENSITY, S_LBL_DENSITY},       {IDC_LBL_TRAIL, S_LBL_TRAIL},       {IDC_LBL_CHANGES, S_LBL_CHANGES},
+    {IDC_GRP_DISPLAY, S_GRP_DISPLAY},       {IDC_LBL_LANGUAGE, S_LBL_LANGUAGE}, {IDC_GRP_FALLING, S_GRP_FALLING},
+    {IDC_MSG_ENABLE, S_CHK_SHOW},           {IDC_MSG_TEMPLATES, S_BTN_TEMPLATES}, {IDC_LBL_MSG_FREQ, S_LBL_FREQ},
+    {IDC_HINT_FALLING, S_HINT_FALLING},     {IDC_GRP_LARGE, S_GRP_LARGE},       {IDC_LARGE_ENABLE, S_CHK_SHOW},
+    {IDC_LARGE_TEMPLATES, S_BTN_TEMPLATES}, {IDC_LBL_LARGE_FREQ, S_LBL_FREQ},   {IDC_LBL_LARGE_DUR, S_LBL_DUR},
+    {IDC_HINT_LARGE, S_HINT_LARGE},         {IDC_DEFAULTS, S_BTN_DEFAULTS},     {IDC_TEST, S_BTN_TEST},
+    {IDOK, S_BTN_OK},                       {IDCANCEL, S_BTN_CANCEL},
+};
+
+// Tool tips (label and control share the same tip)
+const TextDef kTips[] = {
+    {IDC_LBL_COLOR, S_TT_COLOR},         {IDC_COLOR_PRESET, S_TT_COLOR},     {IDC_COLOR_CUSTOM, S_TT_PICK},
+    {IDC_LBL_CHARS, S_TT_CHARS},         {IDC_CHARSET, S_TT_CHARS},          {IDC_MIRRORED, S_TT_MIRRORED},
+    {IDC_BRIGHT_HEADS, S_TT_BRIGHT},     {IDC_LBL_SIZE, S_TT_SIZE},          {IDC_CHARSIZE, S_TT_SIZE},
+    {IDC_LBL_SPEED, S_TT_SPEED},         {IDC_SPEED, S_TT_SPEED},            {IDC_LBL_DENSITY, S_TT_DENSITY},
+    {IDC_DENSITY, S_TT_DENSITY},         {IDC_LBL_TRAIL, S_TT_TRAIL},        {IDC_TRAIL, S_TT_TRAIL},
+    {IDC_LBL_CHANGES, S_TT_CHANGES},     {IDC_MUTATION, S_TT_CHANGES},       {IDC_MONITOR, S_TT_MONITOR},
+    {IDC_LBL_LANGUAGE, S_TT_LANGUAGE},   {IDC_LANGUAGE, S_TT_LANGUAGE},      {IDC_MSG_ENABLE, S_TT_SHOW_FALLING},
+    {IDC_MSG_TEMPLATES, S_TT_TEMPLATES}, {IDC_LBL_MSG_FREQ, S_TT_FREQ_FALLING}, {IDC_MSG_FREQ, S_TT_FREQ_FALLING},
+    {IDC_LARGE_ENABLE, S_TT_SHOW_LARGE}, {IDC_LARGE_TEMPLATES, S_TT_TEMPLATES}, {IDC_LBL_LARGE_FREQ, S_TT_FREQ_LARGE},
+    {IDC_LARGE_FREQ, S_TT_FREQ_LARGE},   {IDC_LBL_LARGE_DUR, S_TT_DUR},      {IDC_LARGE_DUR, S_TT_DUR},
+    {IDC_DEFAULTS, S_TT_DEFAULTS},       {IDC_TEST, S_TT_TEST},
 };
 
 struct SliderDef {
@@ -114,9 +152,11 @@ std::wstring MonitorLabel(const MonitorInfo& m) {
     for (wchar_t ch : m.device)
         if (ch >= L'0' && ch <= L'9') number += ch;
     wchar_t buf[160];
-    swprintf(buf, 160, L"Display %ls: %ld x %ld%ls", number.empty() ? L"?" : number.c_str(),
-             m.rect.right - m.rect.left, m.rect.bottom - m.rect.top, m.primary ? L" (primary)" : L"");
-    return buf;
+    swprintf(buf, 160, L"%ls %ls: %ld x %ld", i18n::Tr(S_DISPLAY_WORD), number.empty() ? L"?" : number.c_str(),
+             m.rect.right - m.rect.left, m.rect.bottom - m.rect.top);
+    std::wstring label = buf;
+    if (m.primary) label += std::wstring(L" (") + i18n::Tr(S_PRIMARY_MARK) + L")";
+    return label;
 }
 
 void FillControls(HWND dlg, DialogState* st) {
@@ -145,6 +185,11 @@ void FillControls(HWND dlg, DialogState* st) {
                 monitorSel = static_cast<int>(i) + 2;
     }
     SendDlgItemMessageW(dlg, IDC_MONITOR, CB_SETCURSEL, monitorSel, 0);
+
+    int langSel = 0;
+    for (int i = 0; i < i18n::LanguageCount(); ++i)
+        if (_wcsicmp(i18n::LanguageCode(i), s.language.c_str()) == 0) langSel = i + 1;
+    SendDlgItemMessageW(dlg, IDC_LANGUAGE, CB_SETCURSEL, langSel, 0);
 
     CheckDlgButton(dlg, IDC_MSG_ENABLE, s.messagesEnabled ? BST_CHECKED : BST_UNCHECKED);
     FillTexts(dlg, IDC_MSG_ON_FIRST, IDC_MSG_FIRST, s.messages, s.messageOn);
@@ -185,6 +230,9 @@ Settings ReadControls(HWND dlg, const DialogState* st) {
         s.monitorDevice = st->monitors[monitorSel - 2].device;
     }
 
+    const int langSel = static_cast<int>(SendDlgItemMessageW(dlg, IDC_LANGUAGE, CB_GETCURSEL, 0, 0));
+    s.language = (langSel > 0 && langSel <= i18n::LanguageCount()) ? i18n::LanguageCode(langSel - 1) : L"";
+
     s.messagesEnabled = IsDlgButtonChecked(dlg, IDC_MSG_ENABLE) == BST_CHECKED;
     ReadTexts(dlg, IDC_MSG_ON_FIRST, IDC_MSG_FIRST, s.messages, s.messageOn);
     s.largeEnabled = IsDlgButtonChecked(dlg, IDC_LARGE_ENABLE) == BST_CHECKED;
@@ -193,23 +241,87 @@ Settings ReadControls(HWND dlg, const DialogState* st) {
     return s;
 }
 
-void InitControls(HWND dlg, DialogState* st) {
-    HWND combo = GetDlgItem(dlg, IDC_COLOR_PRESET);
-    for (int i = 0; i < kColorPresetCount; ++i)
-        SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(kColorPresets[i].name));
-    SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Custom"));
+// Refills a combo box with new texts and keeps the selection.
+void RefillCombo(HWND dlg, int id, const std::vector<std::wstring>& items) {
+    HWND combo = GetDlgItem(dlg, id);
+    const LRESULT sel = SendMessageW(combo, CB_GETCURSEL, 0, 0);
+    SendMessageW(combo, CB_RESETCONTENT, 0, 0);
+    for (const auto& item : items) SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(item.c_str()));
+    if (sel != CB_ERR) SendMessageW(combo, CB_SETCURSEL, sel, 0);
+}
 
-    combo = GetDlgItem(dlg, IDC_CHARSET);
-    for (int i = 0; i < static_cast<int>(CharSet::Count); ++i)
-        SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(CharSetName(static_cast<CharSet>(i))));
+void AddTooltip(HWND dlg, DialogState* st, int id, StringId text) {
+    HWND ctrl = GetDlgItem(dlg, id);
+    if (!st->tooltip || !ctrl) return;
+    TOOLINFOW ti{};
+    ti.cbSize = sizeof(ti);
+    ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+    ti.hwnd = dlg;
+    ti.uId = reinterpret_cast<UINT_PTR>(ctrl);
+    ti.lpszText = const_cast<LPWSTR>(i18n::Tr(text));
+    TOOLINFOW existing = ti;
+    existing.lpszText = nullptr;
+    if (SendMessageW(st->tooltip, TTM_GETTOOLINFOW, 0, reinterpret_cast<LPARAM>(&existing)))
+        SendMessageW(st->tooltip, TTM_UPDATETIPTEXTW, 0, reinterpret_cast<LPARAM>(&ti));
+    else
+        SendMessageW(st->tooltip, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&ti));
+}
 
-    combo = GetDlgItem(dlg, IDC_MONITOR);
-    SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"All monitors"));
-    SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Primary monitor only"));
-    for (const auto& m : st->monitors) {
-        const std::wstring label = MonitorLabel(m) + L" only";
-        SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
+// Sets all texts, combo box entries and tool tips in the current language.
+void ApplyLanguage(HWND dlg, DialogState* st) {
+    SetWindowTextW(dlg, i18n::Tr(S_CAPTION));
+    for (const auto& t : kTexts) SetDlgItemTextW(dlg, t.id, i18n::Tr(t.text));
+
+    std::vector<std::wstring> items;
+    for (int i = 0; i <= kColorPresetCount; ++i) items.emplace_back(i18n::Tr(static_cast<StringId>(S_COLOR_0 + i)));
+    RefillCombo(dlg, IDC_COLOR_PRESET, items);
+
+    items.clear();
+    for (int i = 0; i < static_cast<int>(CharSet::Count); ++i) items.emplace_back(i18n::Tr(static_cast<StringId>(S_CS_0 + i)));
+    RefillCombo(dlg, IDC_CHARSET, items);
+
+    items.clear();
+    items.emplace_back(i18n::Tr(S_ALL_MONITORS));
+    items.emplace_back(i18n::Tr(S_PRIMARY_ONLY));
+    for (const auto& m : st->monitors) items.push_back(MonitorLabel(m));
+    RefillCombo(dlg, IDC_MONITOR, items);
+
+    items.clear();
+    items.emplace_back(i18n::Tr(S_LANG_AUTO));
+    for (int i = 0; i < i18n::LanguageCount(); ++i) items.emplace_back(i18n::LanguageName(i));
+    RefillCombo(dlg, IDC_LANGUAGE, items);
+
+    wchar_t version[200];
+    swprintf(version, 200, L"%ls %ls\n(c) 2026 Markus Debus", i18n::Tr(S_VERSION), CCM_VERSION_DISPLAY);
+    SetDlgItemTextW(dlg, IDC_VERSION, version);
+
+    // Show the full entries in the drop-down lists, even if the closed combo box is narrower.
+    for (int id : {IDC_COLOR_PRESET, IDC_CHARSET, IDC_MONITOR, IDC_LANGUAGE}) {
+        RECT rc{0, 0, 200, 0};
+        MapDialogRect(dlg, &rc);
+        SendDlgItemMessageW(dlg, id, CB_SETDROPPEDWIDTH, rc.right, 0);
     }
+
+    for (const auto& t : kTips) AddTooltip(dlg, st, t.id, t.text);
+    for (int i = 0; i < kMaxMessages; ++i) {
+        AddTooltip(dlg, st, IDC_MSG_ON_FIRST + i, S_TT_ROW_ON);
+        AddTooltip(dlg, st, IDC_LARGE_ON_FIRST + i, S_TT_ROW_ON);
+        AddTooltip(dlg, st, IDC_MSG_FIRST + i, S_TT_EDIT);
+        AddTooltip(dlg, st, IDC_LARGE_FIRST + i, S_TT_EDIT);
+    }
+    // Group boxes and labels do not always repaint fully after a text change.
+    RedrawWindow(dlg, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+}
+
+void InitControls(HWND dlg, DialogState* st) {
+    st->tooltip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+                                  CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, dlg, nullptr,
+                                  st->instance, nullptr);
+    if (st->tooltip) {
+        SendMessageW(st->tooltip, TTM_SETMAXTIPWIDTH, 0, 320);
+        SendMessageW(st->tooltip, TTM_SETDELAYTIME, TTDT_AUTOPOP, 15000);
+    }
+    ApplyLanguage(dlg, st);
 
     for (const auto& s : kSliders) {
         SendDlgItemMessageW(dlg, s.id, TBM_SETRANGE, TRUE, MAKELPARAM(s.minValue, s.maxValue));
@@ -220,10 +332,6 @@ void InitControls(HWND dlg, DialogState* st) {
         SendDlgItemMessageW(dlg, IDC_MSG_FIRST + i, EM_LIMITTEXT, kMaxMessageLength, 0);
         SendDlgItemMessageW(dlg, IDC_LARGE_FIRST + i, EM_LIMITTEXT, kMaxMessageLength, 0);
     }
-
-    wchar_t version[200];
-    swprintf(version, 200, L"Version %ls\n(c) 2026 Markus Debus", CCM_VERSION_DISPLAY);
-    SetDlgItemTextW(dlg, IDC_VERSION, version);
 
     // Seed the custom colors of the color picker with the presets.
     for (int i = 0; i < kColorPresetCount && i < 16; ++i) st->customColors[i] = kColorPresets[i].color;
@@ -281,6 +389,16 @@ INT_PTR CALLBACK ConfigDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         case IDC_COLOR_CUSTOM:
             ChooseCustomColor(dlg, st);
             return TRUE;
+        case IDC_LANGUAGE:
+            if (HIWORD(wp) == CBN_SELCHANGE) {
+                const Settings current = ReadControls(dlg, st);
+                i18n::SetLanguage(current.language);
+                ApplyLanguage(dlg, st);
+                UpdateSliderLabels(dlg);
+                UpdateSwatch(dlg, st);
+                UpdateMessageControls(dlg);
+            }
+            return TRUE;
         case IDC_MSG_ENABLE:
         case IDC_LARGE_ENABLE:
             UpdateMessageControls(dlg);
@@ -288,7 +406,7 @@ INT_PTR CALLBACK ConfigDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         case IDC_MSG_TEMPLATES:
         case IDC_LARGE_TEMPLATES: {
             const bool large = LOWORD(wp) == IDC_LARGE_TEMPLATES;
-            if (MessageBoxW(dlg, L"Replace all texts in this list with the templates?", L"CCDigitalRainScreenSaver",
+            if (MessageBoxW(dlg, i18n::Tr(S_CONFIRM_TEMPLATES), L"CCDigitalRainScreenSaver",
                             MB_YESNO | MB_ICONQUESTION) == IDYES) {
                 Settings t; // a fresh Settings object holds the templates
                 if (large)
@@ -307,6 +425,7 @@ INT_PTR CALLBACK ConfigDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             st->settings.messageOn = current.messageOn;
             st->settings.largeMessages = current.largeMessages;
             st->settings.largeOn = current.largeOn;
+            st->settings.language = current.language;
             FillControls(dlg, st);
             return TRUE;
         }
@@ -349,6 +468,7 @@ int ShowConfigDialog(HINSTANCE instance, HWND parent) {
     state.instance = instance;
     state.settings.Load();
     state.monitors = EnumerateMonitors();
+    i18n::SetLanguage(state.settings.language);
 
     const INT_PTR r = DialogBoxParamW(instance, MAKEINTRESOURCEW(IDD_CONFIG), parent, ConfigDlgProc,
                                       reinterpret_cast<LPARAM>(&state));

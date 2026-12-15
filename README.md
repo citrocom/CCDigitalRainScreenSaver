@@ -26,6 +26,9 @@ and fading trails. Written in C++ with Direct2D / DirectWrite, no runtime depend
 - Both lists come with film-themed templates that can be edited; every text can be switched
   on or off individually, and the **Templates** button restores the templates
 - Resolution-independent: speed and character size look the same on Full HD and 4K
+- Settings dialog in English, German, French, Spanish, Italian, Portuguese, Dutch, Polish and
+  Russian – automatically in the system language or selectable in the dialog – with tool tips
+  for all options (the texts shown by the screen saver itself are not translated)
 - Preview in the Windows "Screen Saver Settings" dialog, "Test" button in the settings
 - Hardware-accelerated rendering with automatic software fallback
 
@@ -67,10 +70,13 @@ choosing **Configure**, or by starting the `.scr` without parameters.
 | Trail length | Length of the fading trail |
 | Char. changes | How often characters change randomly (0 = never) |
 | Display | All monitors / primary monitor only / one specific monitor |
+| Language | Language of the settings dialog: automatic (system language) or one of 9 languages |
 | Falling messages | Enable, frequency (0.5 to 120 messages per minute and monitor), 10 texts, each with its own on/off check box, "Templates" |
 | Large messages | Enable, frequency (0.2 to 12 per minute and monitor), duration (2–30 s), 10 texts with on/off check boxes, "Templates" |
 
-**Defaults** resets all options except the message texts and their check boxes. **Test** starts the screen saver with
+Falling and large messages are enabled by default. Hover over an option to see a tool tip.
+
+**Defaults** resets all options except the message texts, their check boxes and the language. **Test** starts the screen saver with
 the current (not yet saved) settings.
 
 ## Command line
@@ -109,9 +115,11 @@ src/main.cpp            command line handling (/s, /c, /p)
 src/saver.cpp           full-screen windows per monitor, preview, frame loop, exit handling
 src/matrix_view.cpp     simulation and Direct2D rendering of the digital rain
 src/settings.cpp        settings (registry)
-src/config_dialog.cpp   settings dialog
+src/config_dialog.cpp   settings dialog (tool tips, language switching)
+src/i18n.cpp            dialog translations (tables in i18n_table.inc, generated)
 src/CCDigitalRainScreenSaver.rc   dialog, version info, icon, manifest
 tools/make_icon.py      generates the icon
+tools/gen_i18n.py       translations of the settings dialog -> src/i18n_ids.inc, src/i18n_table.inc
 ```
 
 ## License

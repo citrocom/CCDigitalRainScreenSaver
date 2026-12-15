@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")"
 
-SRC="src/main.cpp src/settings.cpp src/matrix_view.cpp src/saver.cpp src/config_dialog.cpp"
+SRC="src/main.cpp src/settings.cpp src/matrix_view.cpp src/saver.cpp src/config_dialog.cpp src/i18n.cpp"
 FLAGS="-std=c++17 -O2 -Wall -Wextra -municode -mwindows -DUNICODE -D_UNICODE -DWIN32_LEAN_AND_MEAN -DNOMINMAX"
 LIBS="-ld2d1 -ldwrite -lwindowscodecs -ldwmapi -lcomctl32 -lcomdlg32 -lwinmm -lole32 -luuid"
 LDFLAGS="-static -static-libgcc -static-libstdc++ -s"

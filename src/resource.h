@@ -5,11 +5,11 @@
 #pragma once
 
 #define CCM_VERSION_MAJOR 1
-#define CCM_VERSION_MINOR 2
+#define CCM_VERSION_MINOR 3
 #define CCM_VERSION_PATCH 0
 #define CCM_VERSION_BUILD 0
-#define CCM_VERSION_STRING "1.2.0.0"
-#define CCM_VERSION_DISPLAY L"1.2.0"
+#define CCM_VERSION_STRING "1.3.0.0"
+#define CCM_VERSION_DISPLAY L"1.3.0"
 
 // String table: ID 1 is the name Windows shows in the screen saver list.
 #define IDS_DESCRIPTION 1
@@ -49,5 +49,24 @@
 #define IDC_LARGE_TEMPLATES 1059
 #define IDC_LARGE_FIRST 1070    // 1070 .. 1079: large message edit boxes
 #define IDC_LARGE_ON_FIRST 1090 // 1090 .. 1099: large message on/off check boxes
+#define IDC_GRP_APPEARANCE 1100
+#define IDC_LBL_COLOR 1101
+#define IDC_LBL_CHARS 1102
+#define IDC_LBL_SIZE 1103
+#define IDC_GRP_ANIM 1104
+#define IDC_LBL_SPEED 1105
+#define IDC_LBL_DENSITY 1106
+#define IDC_LBL_TRAIL 1107
+#define IDC_LBL_CHANGES 1108
+#define IDC_GRP_DISPLAY 1109
+#define IDC_LBL_LANGUAGE 1110
+#define IDC_LANGUAGE 1111
+#define IDC_GRP_FALLING 1112
+#define IDC_LBL_MSG_FREQ 1113
+#define IDC_HINT_FALLING 1114
+#define IDC_GRP_LARGE 1115
+#define IDC_LBL_LARGE_FREQ 1116
+#define IDC_LBL_LARGE_DUR 1117
+#define IDC_HINT_LARGE 1118
 #define IDC_TEST 1051
 #define IDC_VERSION 1052

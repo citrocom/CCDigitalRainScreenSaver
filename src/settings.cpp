@@ -107,17 +107,6 @@ const ColorPreset kColorPresets[] = {
 };
 const int kColorPresetCount = static_cast<int>(sizeof(kColorPresets) / sizeof(kColorPresets[0]));
 
-const wchar_t* CharSetName(CharSet cs) {
-    switch (cs) {
-    case CharSet::Classic: return L"Classic (katakana, digits)";
-    case CharSet::Katakana: return L"Katakana only";
-    case CharSet::LatinDigits: return L"Latin letters and digits";
-    case CharSet::Binary: return L"Binary (0 / 1)";
-    case CharSet::Hex: return L"Hexadecimal";
-    default: return L"?";
-    }
-}
-
 COLORREF Settings::Color() const {
     if (colorPreset >= 0 && colorPreset < kColorPresetCount) return kColorPresets[colorPreset].color;
     return customColor;
@@ -159,6 +148,7 @@ void Settings::Load() {
     mutation = static_cast<int>(ReadDword(key, L"Mutation", mutation));
     monitorMode = static_cast<MonitorMode>(ReadDword(key, L"MonitorMode", static_cast<DWORD>(monitorMode)));
     monitorDevice = ReadString(key, L"MonitorDevice", L"");
+    language = ReadString(key, L"Language", L"");
     messagesEnabled = ReadDword(key, L"MessagesEnabled", messagesEnabled) != 0;
     messageFrequency = static_cast<int>(ReadDword(key, L"MessageRate", messageFrequency));
     for (int i = 0; i < kMaxMessages; ++i) {
@@ -199,6 +189,7 @@ void Settings::Save() const {
     WriteDword(key, L"Mutation", static_cast<DWORD>(mutation));
     WriteDword(key, L"MonitorMode", static_cast<DWORD>(monitorMode));
     WriteString(key, L"MonitorDevice", monitorDevice);
+    WriteString(key, L"Language", language);
     WriteDword(key, L"MessagesEnabled", messagesEnabled ? 1 : 0);
     WriteDword(key, L"MessageRate", static_cast<DWORD>(messageFrequency));
     for (int i = 0; i < kMaxMessages; ++i) {
