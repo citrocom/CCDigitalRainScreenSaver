@@ -17,6 +17,8 @@ IDWriteFactory* g_dwrite = nullptr;
 
 constexpr int kMaxDropsPerColumn = 3;
 constexpr int kMaxAtlasSize = 4096;
+constexpr float kAfterglowSeconds = 2.5f; // time constant of the afterglow
+constexpr int kGrainSize = 128;
 
 D2D1_COLOR_F ToColorF(COLORREF c, float mixWhite) {
     auto ch = [mixWhite](BYTE v) {
@@ -93,6 +95,31 @@ std::wstring Trim(const std::wstring& s) {
     return s.substr(a, b - a + 1);
 }
 
+
+// Box blur of a single-channel image (in place), used for the glow atlas.
+void BoxBlur(std::vector<float>& img, int w, int h, int r) {
+    std::vector<float> tmp(img.size());
+    const float norm = 1.0f / (2 * r + 1);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            float sum = 0.0f;
+            for (int k = -r; k <= r; ++k) sum += img[static_cast<size_t>(y) * w + std::clamp(x + k, 0, w - 1)];
+            tmp[static_cast<size_t>(y) * w + x] = sum * norm;
+        }
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            float sum = 0.0f;
+            for (int k = -r; k <= r; ++k) sum += tmp[static_cast<size_t>(std::clamp(y + k, 0, h - 1)) * w + x];
+            img[static_cast<size_t>(y) * w + x] = sum * norm;
+        }
+}
+
+D2D1_COLOR_F Scale(const D2D1_COLOR_F& c, float f) { return D2D1::ColorF(c.r * f, c.g * f, c.b * f, 1.0f); }
+
+D2D1_COLOR_F Mix(const D2D1_COLOR_F& a, const D2D1_COLOR_F& b, float t) {
+    return D2D1::ColorF(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1.0f);
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -115,6 +142,7 @@ void Graphics::Shutdown() {
 ID2D1Factory* Graphics::D2D() { return g_d2d; }
 IDWriteFactory* Graphics::DWrite() { return g_dwrite; }
 
+
 // ---------------------------------------------------------------------------
 // MatrixView
 // ---------------------------------------------------------------------------
@@ -122,12 +150,6 @@ IDWriteFactory* Graphics::DWrite() { return g_dwrite; }
 MatrixView::MatrixView(HWND hwnd, const Settings& settings, bool preview, unsigned seed)
     : hwnd_(hwnd), settings_(settings), preview_(preview), rng_(seed) {
     BuildGlyphs();
-    RECT rc{};
-    GetClientRect(hwnd_, &rc);
-    width_ = static_cast<UINT>(std::max<LONG>(1, rc.right - rc.left));
-    height_ = static_cast<UINT>(std::max<LONG>(1, rc.bottom - rc.top));
-    BuildLayout();
-    messageTimer_ = Rand(1.0f, 3.0f);
 
     if (settings_.largeEnabled) {
         for (int m = 0; m < kMaxMessages; ++m) {
@@ -137,6 +159,14 @@ MatrixView::MatrixView(HWND hwnd, const Settings& settings, bool preview, unsign
             if (!text.empty()) largeTexts_.push_back(text);
         }
     }
+
+    RECT rc{};
+    GetClientRect(hwnd_, &rc);
+    width_ = static_cast<UINT>(std::max<LONG>(1, rc.right - rc.left));
+    height_ = static_cast<UINT>(std::max<LONG>(1, rc.bottom - rc.top));
+    BuildLayers();
+
+    messageTimer_ = Rand(1.0f, 3.0f);
     largeTimer_ = Rand(3.0f, 6.0f); // first one shortly after the start
 }
 
@@ -215,47 +245,255 @@ void MatrixView::BuildGlyphs() {
     fontFamily_ = PickFontFamily(settings_.charSet);
 }
 
-void MatrixView::BuildLayout() {
-    // Character size is defined for a 1080-line screen and scales with the resolution.
-    float px = settings_.charSize * static_cast<float>(height_) / 1080.0f;
-    if (preview_) px = std::max(px, 7.0f);
-    fontPx_ = std::clamp(px, 6.0f, 160.0f);
 
-    cellH_ = std::max(4, static_cast<int>(std::lround(fontPx_ * 1.12f)));
-    cellW_ = std::max(3, static_cast<int>(std::lround(fontPx_ * 0.80f)));
-    cols_ = std::max(1, static_cast<int>(width_) / cellW_);
-    rows_ = std::max(1, (static_cast<int>(height_) + cellH_ - 1) / cellH_);
-    offsetX_ = (static_cast<int>(width_) - cols_ * cellW_) / 2;
+void MatrixView::BuildLayers() {
+    layers_.clear();
+    if (settings_.depthLayers && !preview_) {
+        // Background layers: smaller, slower and darker characters give an impression of depth.
+        Layer back;
+        back.scale = 0.55f;
+        back.speedScale = 0.55f;
+        back.brightness = 0.24f;
+        back.densityScale = 0.55f;
+        back.afterglow = 0.0f;
+        layers_.push_back(back);
 
-    grid_.assign(static_cast<size_t>(cols_) * rows_, 0);
-    for (auto& g : grid_) g = RandomGlyph();
-    columns_.assign(cols_, Column{});
+        Layer mid;
+        mid.scale = 0.75f;
+        mid.speedScale = 0.75f;
+        mid.brightness = 0.45f;
+        mid.densityScale = 0.7f;
+        mid.afterglow = 0.4f;
+        layers_.push_back(mid);
+    }
+    Layer front;
+    front.front = true;
+    layers_.push_back(front);
 
-    // Speed in screen heights per second, so it looks the same on every resolution.
-    baseSpeed_ = rows_ * static_cast<float>(SpeedScreensPerSecond(settings_.speed));
-    baseTrail_ = std::max(4.0f, rows_ * (0.10f + settings_.trailLength * 0.065f));
-    spawnRate_ = 0.06f + settings_.density * 0.085f;
-    mutationRate_ = static_cast<double>(cols_) * rows_ * settings_.mutation * 0.012;
-    mutationAccu_ = 0.0;
+    for (auto& layer : layers_) {
+        LayoutLayer(layer);
+        BuildMasks(layer);
+    }
+    largeMask_.clear();
+    largeTime_ = -1.0;
+    Prewarm();
 }
 
-void MatrixView::Resize(UINT width, UINT height) {
-    width = std::max(1u, width);
-    height = std::max(1u, height);
-    if (width == width_ && height == height_) return;
-    width_ = width;
-    height_ = height;
-    BuildLayout();
-    largeTime_ = -1.0;
-    largeMask_.clear();
-    if (rt_) {
-        if (FAILED(rt_->Resize(D2D1::SizeU(width_, height_)))) {
-            DiscardDeviceResources();
-        } else {
-            for (auto& a : atlas_) a.Reset();
-            if (FAILED(BuildAtlases())) DiscardDeviceResources();
+void MatrixView::LayoutLayer(Layer& L) {
+    // Character size is defined for a 1080-line screen and scales with the resolution.
+    float px = settings_.charSize * static_cast<float>(height_) / 1080.0f * L.scale;
+    if (preview_) px = std::max(px, 7.0f);
+    L.fontPx = std::clamp(px, 5.0f, 160.0f);
+
+    L.cellH = std::max(4, static_cast<int>(std::lround(L.fontPx * 1.12f)));
+    L.cellW = std::max(3, static_cast<int>(std::lround(L.fontPx * 0.80f)));
+    L.cols = std::max(1, static_cast<int>(width_) / L.cellW);
+    L.rows = std::max(1, (static_cast<int>(height_) + L.cellH - 1) / L.cellH);
+    L.offsetX = (static_cast<int>(width_) - L.cols * L.cellW) / 2;
+
+    const size_t cells = static_cast<size_t>(L.cols) * L.rows;
+    L.grid.resize(cells);
+    for (auto& g : L.grid) g = RandomGlyph();
+    L.columns.assign(L.cols, {});
+    L.residual.assign(cells, 0.0f);
+    L.lum.assign(cells, 0.0f);
+    L.headAlpha.assign(cells, 0.0f);
+    L.override_.assign(cells, kNoGlyph);
+    L.glints.clear();
+
+    // Speed in screen heights per second, so it looks the same on every resolution.
+    L.baseSpeed = L.rows * static_cast<float>(SpeedScreensPerSecond(settings_.speed)) * L.speedScale;
+    L.baseTrail = std::max(4.0f, L.rows * (0.10f + settings_.trailLength * 0.065f));
+    L.spawnRate = (0.06f + settings_.density * 0.085f) * L.densityScale;
+    // Random changes all over the grid (most changes happen in the lit trails, see UpdateLayer).
+    L.mutationRate = static_cast<double>(cells) * settings_.mutation * 0.004;
+    L.mutationAccu = 0.0;
+}
+
+// Renders all glyphs in white into a CPU bitmap and derives the blurred glow mask from it.
+bool MatrixView::BuildMasks(Layer& L) {
+    L.glyphMask.clear();
+    L.glowMask.clear();
+    if (!Graphics::D2D() || !Graphics::DWrite()) return false;
+
+    const int n = static_cast<int>(glyphs_.size());
+    L.atlasCell = std::max(6, static_cast<int>(std::ceil(L.fontPx * 2.0f)));
+    L.atlasCols = std::clamp(kMaxAtlasSize / L.atlasCell, 1, std::max(1, n));
+    const int atlasRows = (n + L.atlasCols - 1) / L.atlasCols;
+    L.atlasW = L.atlasCols * L.atlasCell;
+    L.atlasH = atlasRows * L.atlasCell;
+
+    ComPtr<IWICImagingFactory> wic;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))))
+        return false;
+    ComPtr<IWICBitmap> bitmap;
+    if (FAILED(wic->CreateBitmap(L.atlasW, L.atlasH, GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad, &bitmap)))
+        return false;
+    ComPtr<ID2D1RenderTarget> target;
+    const D2D1_RENDER_TARGET_PROPERTIES props = D2D1::RenderTargetProperties(
+        D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+        96.0f, 96.0f);
+    if (FAILED(Graphics::D2D()->CreateWicBitmapRenderTarget(bitmap.Get(), props, &target))) return false;
+
+    // Bold characters are a little larger and use the bold face (or DirectWrite's emboldening).
+    const float size = settings_.boldChars ? L.fontPx * 1.06f : L.fontPx;
+    ComPtr<IDWriteTextFormat> format;
+    if (FAILED(Graphics::DWrite()->CreateTextFormat(
+            fontFamily_.c_str(), nullptr, settings_.boldChars ? DWRITE_FONT_WEIGHT_BOLD : DWRITE_FONT_WEIGHT_NORMAL,
+            DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"en-us", &format)))
+        return false;
+    format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+
+    ComPtr<ID2D1SolidColorBrush> brush;
+    if (FAILED(target->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 1), &brush))) return false;
+    target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+    target->BeginDraw();
+    target->Clear(D2D1::ColorF(0, 0, 0, 0));
+    const float cs = static_cast<float>(L.atlasCell);
+    for (int i = 0; i < n; ++i) {
+        const float x = static_cast<float>((i % L.atlasCols) * L.atlasCell);
+        const float y = static_cast<float>((i / L.atlasCols) * L.atlasCell);
+        const D2D1_RECT_F cell = D2D1::RectF(x, y, x + cs, y + cs);
+        if (glyphMirrored_[i])
+            target->SetTransform(D2D1::Matrix3x2F::Scale(-1.0f, 1.0f, D2D1::Point2F(x + cs * 0.5f, y + cs * 0.5f)));
+        else
+            target->SetTransform(D2D1::Matrix3x2F::Identity());
+        target->PushAxisAlignedClip(cell, D2D1_ANTIALIAS_MODE_ALIASED);
+        target->DrawText(glyphs_[i].c_str(), static_cast<UINT32>(glyphs_[i].size()), format.Get(), cell, brush.Get(),
+                         D2D1_DRAW_TEXT_OPTIONS_NONE);
+        target->PopAxisAlignedClip();
+        // Faux bold: draw a second time shifted by a fraction of a pixel.
+        if (settings_.boldChars && L.fontPx >= 9.0f) {
+            const float dx = std::max(0.6f, L.fontPx * 0.035f);
+            target->SetTransform(glyphMirrored_[i]
+                                     ? D2D1::Matrix3x2F::Scale(-1.0f, 1.0f, D2D1::Point2F(x + cs * 0.5f, y + cs * 0.5f)) *
+                                           D2D1::Matrix3x2F::Translation(dx, 0.0f)
+                                     : D2D1::Matrix3x2F::Translation(dx, 0.0f));
+            target->PushAxisAlignedClip(cell, D2D1_ANTIALIAS_MODE_ALIASED);
+            target->DrawText(glyphs_[i].c_str(), static_cast<UINT32>(glyphs_[i].size()), format.Get(), cell,
+                             brush.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+            target->PopAxisAlignedClip();
         }
     }
+    target->SetTransform(D2D1::Matrix3x2F::Identity());
+    if (FAILED(target->EndDraw())) return false;
+
+    WICRect rect{0, 0, L.atlasW, L.atlasH};
+    ComPtr<IWICBitmapLock> lock;
+    if (FAILED(bitmap->Lock(&rect, WICBitmapLockRead, &lock))) return false;
+    UINT stride = 0, bufSize = 0;
+    BYTE* data = nullptr;
+    if (FAILED(lock->GetStride(&stride)) || FAILED(lock->GetDataPointer(&bufSize, &data)) || !data) return false;
+
+    L.glyphMask.resize(static_cast<size_t>(L.atlasW) * L.atlasH);
+    for (int y = 0; y < L.atlasH; ++y)
+        for (int x = 0; x < L.atlasW; ++x)
+            L.glyphMask[static_cast<size_t>(y) * L.atlasW + x] = data[static_cast<size_t>(y) * stride + x * 4 + 3];
+
+    // Glow: blur every atlas cell separately (no bleeding into the neighbours) and boost it.
+    L.glowMask.assign(L.glyphMask.size(), 0);
+    const int radius = std::max(1, static_cast<int>(std::lround(L.fontPx * 0.20f)));
+    std::vector<float> buf(static_cast<size_t>(L.atlasCell) * L.atlasCell);
+    for (int i = 0; i < n; ++i) {
+        const int ox = (i % L.atlasCols) * L.atlasCell;
+        const int oy = (i / L.atlasCols) * L.atlasCell;
+        for (int y = 0; y < L.atlasCell; ++y)
+            for (int x = 0; x < L.atlasCell; ++x)
+                buf[static_cast<size_t>(y) * L.atlasCell + x] =
+                    L.glyphMask[static_cast<size_t>(oy + y) * L.atlasW + ox + x] / 255.0f;
+        for (int pass = 0; pass < 3; ++pass) BoxBlur(buf, L.atlasCell, L.atlasCell, radius);
+        for (int y = 0; y < L.atlasCell; ++y)
+            for (int x = 0; x < L.atlasCell; ++x) {
+                const float v = std::min(1.0f, buf[static_cast<size_t>(y) * L.atlasCell + x] * 2.6f);
+                L.glowMask[static_cast<size_t>(oy + y) * L.atlasW + ox + x] = static_cast<uint8_t>(v * 255.0f + 0.5f);
+            }
+    }
+    return true;
+}
+
+D2D1_COLOR_F MatrixView::LevelColor(int level) const {
+    const D2D1_COLOR_F base = ToColorF(settings_.Color(), 0.0f);
+    const D2D1_COLOR_F white = D2D1::ColorF(1, 1, 1, 1);
+    const D2D1_COLOR_F bright = Mix(base, white, 0.42f);
+    const D2D1_COLOR_F head = settings_.brightHeads ? Mix(base, white, 0.88f) : bright;
+    if (!settings_.colorGradient) return level >= 5 ? head : (level == 4 ? bright : base);
+
+    // The dark end of the gradient is shifted slightly towards blue/cyan, as in the film.
+    const D2D1_COLOR_F cool = D2D1::ColorF(base.r * 0.85f, base.g * 0.9f + base.b * 0.1f,
+                                           std::min(1.0f, base.b * 0.8f + base.g * 0.25f), 1.0f);
+    switch (level) {
+    case 0: return Scale(Mix(base, cool, 0.7f), 0.30f);
+    case 1: return Scale(Mix(base, cool, 0.4f), 0.52f);
+    case 2: return Scale(base, 0.78f);
+    case 3: return base;
+    case 4: return bright;
+    default: return head;
+    }
+}
+
+// Writes a mask tinted with a color as premultiplied BGRA pixels into one block of the atlas.
+static void TintBlock(std::vector<uint32_t>& pixels, size_t offset, const std::vector<uint8_t>& mask,
+                      const D2D1_COLOR_F& color) {
+    const float r = color.r * 255.0f, g = color.g * 255.0f, b = color.b * 255.0f;
+    for (size_t i = 0; i < mask.size(); ++i) {
+        const float a = mask[i] / 255.0f;
+        pixels[offset + i] = (static_cast<uint32_t>(mask[i]) << 24) | (static_cast<uint32_t>(r * a + 0.5f) << 16) |
+                             (static_cast<uint32_t>(g * a + 0.5f) << 8) | static_cast<uint32_t>(b * a + 0.5f);
+    }
+}
+
+HRESULT MatrixView::UploadAtlases(Layer& L) {
+    L.atlas.Reset();
+    L.hasGlow = false;
+    if (!rt_ || L.glyphMask.empty()) return E_FAIL;
+
+    // Glow blocks only if they fit into the maximum texture size.
+    const UINT maxSize = std::min<UINT>(rt_->GetMaximumBitmapSize(), 8192);
+    int blocks = kLevels + 2;
+    if (settings_.glow <= 0 || static_cast<UINT>(blocks * L.atlasH) > maxSize) blocks = kLevels;
+    if (static_cast<UINT>(blocks * L.atlasH) > maxSize || static_cast<UINT>(L.atlasW) > maxSize) return E_FAIL;
+
+    const size_t blockSize = static_cast<size_t>(L.atlasW) * L.atlasH;
+    std::vector<uint32_t> pixels(blockSize * blocks);
+    for (int k = 0; k < kLevels; ++k) TintBlock(pixels, blockSize * k, L.glyphMask, LevelColor(k));
+    if (blocks > kLevels) {
+        TintBlock(pixels, blockSize * kGlowTrail, L.glowMask, LevelColor(3));
+        TintBlock(pixels, blockSize * kGlowHead, L.glowMask, LevelColor(4));
+        L.hasGlow = true;
+    }
+    const D2D1_BITMAP_PROPERTIES props = D2D1::BitmapProperties(
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96.0f, 96.0f);
+    return rt_->CreateBitmap(D2D1::SizeU(L.atlasW, L.atlasH * blocks), pixels.data(), L.atlasW * 4, props, &L.atlas);
+}
+
+// Tile of fine noise: a little darkening plus a few faint colored specks.
+HRESULT MatrixView::CreateGrain() {
+    grainBrush_.Reset();
+    std::vector<uint32_t> pixels(static_cast<size_t>(kGrainSize) * kGrainSize);
+    const D2D1_COLOR_F c = LevelColor(1);
+    for (auto& p : pixels) {
+        const float u = Rand(0.0f, 1.0f);
+        if (u < 0.5f) {
+            p = static_cast<uint32_t>(Rand(0.0f, 60.0f)) << 24; // black, partly transparent
+        } else if (u < 0.62f) {
+            const float a = Rand(0.0f, 16.0f) / 255.0f;
+            p = (static_cast<uint32_t>(a * 255.0f) << 24) | (static_cast<uint32_t>(c.r * a * 255.0f) << 16) |
+                (static_cast<uint32_t>(c.g * a * 255.0f) << 8) | static_cast<uint32_t>(c.b * a * 255.0f);
+        } else {
+            p = 0;
+        }
+    }
+    ComPtr<ID2D1Bitmap> bmp;
+    const D2D1_BITMAP_PROPERTIES props = D2D1::BitmapProperties(
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96.0f, 96.0f);
+    HRESULT hr = rt_->CreateBitmap(D2D1::SizeU(kGrainSize, kGrainSize), pixels.data(), kGrainSize * 4, props, &bmp);
+    if (FAILED(hr)) return hr;
+    return rt_->CreateBitmapBrush(
+        bmp.Get(), D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_WRAP, D2D1_EXTEND_MODE_WRAP,
+                                               D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR),
+        &grainBrush_);
 }
 
 HRESULT MatrixView::CreateDeviceResources() {
@@ -279,97 +517,62 @@ HRESULT MatrixView::CreateDeviceResources() {
     }
     rt_->SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
 
-    hr = BuildAtlases();
-    if (FAILED(hr)) DiscardDeviceResources();
-    return hr;
-}
-
-void MatrixView::DiscardDeviceResources() {
-    for (auto& a : atlas_) a.Reset();
-    rt_.Reset();
-}
-
-HRESULT MatrixView::BuildAtlases() {
-    if (!rt_ || !Graphics::DWrite()) return E_FAIL;
-
-    const int n = static_cast<int>(glyphs_.size());
-    atlasCell_ = std::max(4, static_cast<int>(std::ceil(fontPx_ * 1.5f)));
-    atlasCols_ = std::clamp(kMaxAtlasSize / atlasCell_, 1, std::max(1, n));
-    const int atlasRows = (n + atlasCols_ - 1) / atlasCols_;
-    const D2D1_SIZE_F size = D2D1::SizeF(static_cast<float>(atlasCols_ * atlasCell_),
-                                         static_cast<float>(atlasRows * atlasCell_));
-    const D2D1_SIZE_U pixelSize = D2D1::SizeU(atlasCols_ * atlasCell_, atlasRows * atlasCell_);
-
-    ComPtr<IDWriteTextFormat> format;
-    HRESULT hr = Graphics::DWrite()->CreateTextFormat(fontFamily_.c_str(), nullptr, DWRITE_FONT_WEIGHT_NORMAL,
-                                                      DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
-                                                      fontPx_, L"en-us", &format);
-    if (FAILED(hr)) return hr;
-    format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-    format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-    format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-
-    const COLORREF base = settings_.Color();
-    const D2D1_COLOR_F colors[TintCount] = {
-        ToColorF(base, 0.0f),
-        ToColorF(base, 0.45f),
-        settings_.brightHeads ? ToColorF(base, 0.85f) : ToColorF(base, 0.45f),
-    };
-
-    for (int t = 0; t < TintCount; ++t) {
-        ComPtr<ID2D1BitmapRenderTarget> brt;
-        hr = rt_->CreateCompatibleRenderTarget(
-            size, pixelSize, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
-            D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS_NONE, &brt);
-        if (FAILED(hr)) return hr;
-
-        ComPtr<ID2D1SolidColorBrush> brush;
-        hr = brt->CreateSolidColorBrush(colors[t], &brush);
-        if (FAILED(hr)) return hr;
-
-        brt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-        brt->BeginDraw();
-        brt->Clear(D2D1::ColorF(0, 0, 0, 0));
-        for (int i = 0; i < n; ++i) {
-            const float x = static_cast<float>((i % atlasCols_) * atlasCell_);
-            const float y = static_cast<float>((i / atlasCols_) * atlasCell_);
-            const D2D1_RECT_F cell = D2D1::RectF(x, y, x + atlasCell_, y + atlasCell_);
-            if (glyphMirrored_[i]) {
-                brt->SetTransform(
-                    D2D1::Matrix3x2F::Scale(-1.0f, 1.0f, D2D1::Point2F(x + atlasCell_ * 0.5f, y + atlasCell_ * 0.5f)));
-            } else {
-                brt->SetTransform(D2D1::Matrix3x2F::Identity());
-            }
-            brt->PushAxisAlignedClip(cell, D2D1_ANTIALIAS_MODE_ALIASED);
-            brt->DrawText(glyphs_[i].c_str(), static_cast<UINT32>(glyphs_[i].size()), format.Get(), cell,
-                          brush.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
-            brt->PopAxisAlignedClip();
+    for (auto& layer : layers_) {
+        hr = UploadAtlases(layer);
+        if (FAILED(hr)) {
+            DiscardDeviceResources();
+            return hr;
         }
-        brt->SetTransform(D2D1::Matrix3x2F::Identity());
-        hr = brt->EndDraw();
-        if (FAILED(hr)) return hr;
-        hr = brt->GetBitmap(&atlas_[t]);
-        if (FAILED(hr)) return hr;
     }
+    if (settings_.filmGrain) CreateGrain(); // optional - ignore failures
     return S_OK;
 }
 
-void MatrixView::SpawnDrop(int col) {
-    Drop d;
-    d.head = -Rand(0.0f, 2.0f);
-    d.speed = baseSpeed_ * Rand(0.6f, 1.4f);
-    d.length = std::max(4.0f, baseTrail_ * Rand(0.6f, 1.4f));
-    d.brightness = Rand(0.0f, 1.0f) < 0.3f ? Rand(0.45f, 0.75f) : Rand(0.8f, 1.0f);
-    columns_[col].drops.push_back(d);
+void MatrixView::DiscardDeviceResources() {
+    for (auto& layer : layers_) {
+        layer.atlas.Reset();
+        layer.hasGlow = false;
+    }
+    grainBrush_.Reset();
+    rt_.Reset();
 }
 
-void MatrixView::SpawnMessage() {
-    if (messages_.empty() || cols_ < 1 || rows_ < 3) return;
+void MatrixView::Resize(UINT width, UINT height) {
+    width = std::max(1u, width);
+    height = std::max(1u, height);
+    if (width == width_ && height == height_) return;
+    width_ = width;
+    height_ = height;
+    BuildLayers();
+    if (rt_) {
+        if (FAILED(rt_->Resize(D2D1::SizeU(width_, height_)))) {
+            DiscardDeviceResources();
+            return;
+        }
+        for (auto& layer : layers_)
+            if (FAILED(UploadAtlases(layer))) {
+                DiscardDeviceResources();
+                return;
+            }
+    }
+}
+
+void MatrixView::SpawnDrop(Layer& L, int col) {
+    Drop d;
+    d.head = -Rand(0.0f, 2.0f);
+    d.speed = L.baseSpeed * Rand(0.6f, 1.4f);
+    d.length = std::max(4.0f, L.baseTrail * Rand(0.6f, 1.4f));
+    d.brightness = Rand(0.0f, 1.0f) < 0.3f ? Rand(0.5f, 0.75f) : Rand(0.8f, 1.0f);
+    L.columns[col].push_back(d);
+}
+
+void MatrixView::SpawnMessage(Layer& L) {
+    if (messages_.empty() || L.cols < 1 || L.rows < 3) return;
 
     // Prefer a message that is not visible at the moment.
     std::vector<bool> active(messages_.size(), false);
-    for (const auto& col : columns_)
-        for (const auto& d : col.drops)
+    for (const auto& col : L.columns)
+        for (const auto& d : col)
             if (d.message >= 0) active[d.message] = true;
     std::vector<int> candidates;
     for (int i = 0; i < static_cast<int>(messages_.size()); ++i)
@@ -380,7 +583,7 @@ void MatrixView::SpawnMessage() {
 
     // Messages longer than the screen are word-wrapped and continued in further columns
     // (with one free column in between, so neighbouring parts do not run together).
-    const int maxChunk = std::max(1, rows_ - 2);
+    const int maxChunk = std::max(1, L.rows - 2);
     const auto& seq = messages_[msg];
     std::vector<std::pair<int, int>> chunks; // offset, length
     for (int pos = 0; pos < len;) {
@@ -399,26 +602,26 @@ void MatrixView::SpawnMessage() {
     }
     if (chunks.empty()) return;
     const int span = static_cast<int>(chunks.size()) * 2 - 1;
-    if (span > cols_) return;
+    if (span > L.cols) return;
 
     // Prefer a place where the upper part of the columns is free.
     int startCol = -1;
     for (int attempt = 0; attempt < 40 && startCol < 0; ++attempt) {
-        const int c = RandInt(0, cols_ - span);
+        const int c = RandInt(0, L.cols - span);
         bool free = true;
         for (size_t k = 0; k < chunks.size() && free; ++k)
-            for (const auto& d : columns_[c + 2 * k].drops)
-                if (d.head - d.length < rows_ * 0.5f) { free = false; break; }
+            for (const auto& d : L.columns[c + 2 * k])
+                if (d.head - d.length < L.rows * 0.5f) { free = false; break; }
         // Keep a distance to other messages.
-        for (int x = std::max(0, c - 2); x <= std::min(cols_ - 1, c + span + 1) && free; ++x)
-            for (const auto& d : columns_[x].drops)
+        for (int x = std::max(0, c - 2); x <= std::min(L.cols - 1, c + span + 1) && free; ++x)
+            for (const auto& d : L.columns[x])
                 if (d.message >= 0) { free = false; break; }
         if (free) startCol = c;
     }
-    if (startCol < 0) startCol = RandInt(0, cols_ - span);
+    if (startCol < 0) startCol = RandInt(0, L.cols - span);
 
-    const int startRow = (chunks.size() == 1) ? RandInt(0, std::max(0, rows_ - chunks[0].second - 1)) : 1;
-    const float speed = baseSpeed_ * 0.8f;
+    const int startRow = (chunks.size() == 1) ? RandInt(0, std::max(0, L.rows - chunks[0].second - 1)) : 1;
+    const float speed = L.baseSpeed * 0.8f;
     float delay = 0.0f;
     for (size_t k = 0; k < chunks.size(); ++k) {
         Drop d;
@@ -430,69 +633,231 @@ void MatrixView::SpawnMessage() {
         d.head = -1.0f - delay;
         delay += static_cast<float>(startRow + d.msgLength);
         d.speed = speed;
-        d.length = std::max(baseTrail_, d.msgLength * 1.6f + 8.0f);
+        d.length = std::max(L.baseTrail, d.msgLength * 1.6f + 8.0f);
         d.brightness = 1.0f;
-        auto& drops = columns_[startCol + 2 * k].drops;
+        auto& drops = L.columns[startCol + 2 * k];
         if (static_cast<int>(drops.size()) >= kMaxDropsPerColumn) drops.erase(drops.begin());
         drops.push_back(d);
     }
 }
 
-void MatrixView::Update(double dt) {
-    if (cols_ <= 0 || rows_ <= 0) return;
-    const float fdt = static_cast<float>(std::clamp(dt, 0.0, 0.1));
 
-    for (int c = 0; c < cols_; ++c) {
-        auto& drops = columns_[c].drops;
+// Simulates the screen for a few seconds, so it starts with a full screen of rain.
+void MatrixView::Prewarm() {
+    const float step = 1.0f / 20.0f;
+    for (auto& L : layers_) {
+        const float seconds = std::min(8.0f, 1.3f * L.rows / std::max(1.0f, L.baseSpeed * 0.6f));
+        for (float t = 0.0f; t < seconds; t += step) UpdateLayer(L, step);
+        L.glints.clear();
+    }
+}
+
+void MatrixView::UpdateLayer(Layer& L, float dt) {
+    const size_t cells = L.grid.size();
+    const bool afterglow = settings_.afterglow && L.afterglow > 0.0f;
+    const float decay = afterglow ? std::exp(-dt / kAfterglowSeconds) : 0.0f;
+    const float afterglowLevel = 0.17f * L.afterglow;
+    for (size_t i = 0; i < cells; ++i) {
+        L.residual[i] *= decay;
+        L.lum[i] = L.residual[i] * afterglowLevel;
+        L.headAlpha[i] = 0.0f;
+        L.override_[i] = kNoGlyph;
+    }
+
+    const float mutationScale = settings_.mutation / 4.0f; // 4 = default
+    const bool smooth = settings_.smoothMotion;
+
+    for (int c = 0; c < L.cols; ++c) {
+        auto& drops = L.columns[c];
         for (auto& d : drops) {
-            d.head += d.speed * fdt;
+            d.head += d.speed * dt;
             const int newRow = static_cast<int>(std::floor(d.head));
             while (d.lastRow < newRow) {
                 ++d.lastRow;
-                if (d.lastRow >= 0 && d.lastRow < rows_)
-                    grid_[static_cast<size_t>(d.lastRow) * cols_ + c] = RandomGlyph();
+                // The character below the head is chosen in advance, so it can fade in (smooth motion).
+                const int next = d.lastRow + 1;
+                if (next >= 0 && next < L.rows) L.grid[static_cast<size_t>(next) * L.cols + c] = RandomGlyph();
             }
         }
         drops.erase(std::remove_if(drops.begin(), drops.end(),
-                                   [this](const Drop& d) { return d.head - d.length > rows_ + 1.0f; }),
+                                   [&L](const Drop& d) { return d.head - d.length > L.rows + 1.0f; }),
                     drops.end());
 
         // New drop when the top of the column is free.
         const bool topFree = drops.empty() || drops.back().head - drops.back().length > 2.0f;
-        if (static_cast<int>(drops.size()) < kMaxDropsPerColumn && topFree && Rand(0.0f, 1.0f) < spawnRate_ * fdt)
-            SpawnDrop(c);
+        if (static_cast<int>(drops.size()) < kMaxDropsPerColumn && topFree && Rand(0.0f, 1.0f) < L.spawnRate * dt)
+            SpawnDrop(L, c);
+
+        for (const auto& d : drops) {
+            const int headRow = static_cast<int>(std::floor(d.head));
+            const float frac = d.head - headRow;
+            const int top = std::max(0, static_cast<int>(std::ceil(d.head - d.length)));
+            const int bottom = std::min(L.rows - 1, headRow);
+            for (int r = top; r <= bottom; ++r) {
+                const size_t idx = static_cast<size_t>(r) * L.cols + c;
+                const float t = 1.0f - (d.head - r) / d.length;
+                if (t <= 0.0f) continue;
+                const bool isMsg = d.message >= 0 && r >= d.msgRow && r < d.msgRow + d.msgLength;
+                if (!isMsg && L.override_[idx] != kNoGlyph) continue; // keep visible messages intact
+
+                float b = (r == headRow) ? 1.0f : std::pow(t, 1.35f) * d.brightness;
+                if (isMsg) {
+                    L.override_[idx] = messages_[d.message][d.msgOffset + (r - d.msgRow)];
+                    b = std::max(b, 0.75f);
+                } else if (mutationScale > 0.0f) {
+                    // Characters change mostly near the head and in the bright part of the trail.
+                    const float rate = (r == headRow ? 9.0f : (b > 0.35f ? 2.5f * b : 0.0f)) * mutationScale;
+                    if (rate > 0.0f && Rand(0.0f, 1.0f) < rate * dt) L.grid[idx] = RandomGlyph();
+                }
+                L.lum[idx] = std::max(L.lum[idx], b);
+                L.residual[idx] = std::max(L.residual[idx], b);
+            }
+
+            // Leading character: bright tint, short afterglow above, fade-in below.
+            if (headRow >= 0 && headRow < L.rows) L.headAlpha[static_cast<size_t>(headRow) * L.cols + c] = 1.0f;
+            if (headRow - 1 >= 0 && headRow - 1 < L.rows) {
+                float& a = L.headAlpha[static_cast<size_t>(headRow - 1) * L.cols + c];
+                a = std::max(a, smooth ? 0.1f + 0.4f * (1.0f - frac) : 0.35f);
+            }
+            if (smooth && headRow + 1 >= 0 && headRow + 1 < L.rows) {
+                const size_t idx = static_cast<size_t>(headRow + 1) * L.cols + c;
+                L.headAlpha[idx] = std::max(L.headAlpha[idx], frac * 0.6f);
+                L.lum[idx] = std::max(L.lum[idx], frac * 0.5f);
+            }
+        }
     }
 
     // Random character changes all over the grid.
-    mutationAccu_ += mutationRate_ * fdt;
-    while (mutationAccu_ >= 1.0) {
-        mutationAccu_ -= 1.0;
-        grid_[static_cast<size_t>(RandInt(0, static_cast<int>(grid_.size()) - 1))] = RandomGlyph();
+    L.mutationAccu += L.mutationRate * dt;
+    while (L.mutationAccu >= 1.0) {
+        L.mutationAccu -= 1.0;
+        L.grid[static_cast<size_t>(RandInt(0, static_cast<int>(cells) - 1))] = RandomGlyph();
     }
+
+    // Glints: single characters flash up briefly.
+    if (settings_.glints && L.brightness > 0.3f) {
+        for (auto& g : L.glints) g.time += dt;
+        L.glints.erase(std::remove_if(L.glints.begin(), L.glints.end(),
+                                      [](const Glint& g) { return g.time >= g.duration; }),
+                       L.glints.end());
+        const float expected = static_cast<float>(cells) * 0.00025f * dt;
+        int count = static_cast<int>(expected + Rand(0.0f, 1.0f));
+        while (count-- > 0 && L.glints.size() < 64) {
+            for (int attempt = 0; attempt < 6; ++attempt) {
+                const int cell = RandInt(0, static_cast<int>(cells) - 1);
+                if (L.lum[cell] < 0.15f) continue; // only visible characters
+                L.glints.push_back({cell, 0.0f, Rand(0.25f, 0.6f)});
+                break;
+            }
+        }
+    }
+}
+
+void MatrixView::Update(double dt) {
+    if (layers_.empty()) return;
+    const float fdt = static_cast<float>(std::clamp(dt, 0.0, 0.1));
+    for (auto& layer : layers_) UpdateLayer(layer, fdt);
 
     UpdateLarge(fdt);
 
     if (!messages_.empty()) {
         messageTimer_ -= fdt;
         if (messageTimer_ <= 0.0) {
-            SpawnMessage();
+            SpawnMessage(layers_.back());
             messageTimer_ = NextMessageDelay();
         }
     }
 }
 
-void MatrixView::DrawGlyph(Tint tint, uint16_t glyph, float x, float y, float opacity) {
-    if (opacity <= 0.01f || !atlas_[tint]) return;
-    const float sx = static_cast<float>((glyph % atlasCols_) * atlasCell_);
-    const float sy = static_cast<float>((glyph / atlasCols_) * atlasCell_);
-    const float cs = static_cast<float>(atlasCell_);
+void MatrixView::DrawCell(Layer& L, int block, int cell, uint16_t glyph, float opacity) {
+    if (opacity <= 0.01f || !L.atlas) return;
+    const int c = cell % L.cols;
+    const int r = cell / L.cols;
+    // Glows use the whole atlas cell, characters only the inner part (less overdraw).
+    const bool glow = block >= kLevels;
+    const int size = glow ? L.atlasCell : std::min(L.atlasCell, static_cast<int>(std::ceil(L.fontPx * 1.4f)) + 2);
+    const int inset = (L.atlasCell - size) / 2;
+    const float sx = static_cast<float>((glyph % L.atlasCols) * L.atlasCell + inset);
+    const float sy = static_cast<float>(block * L.atlasH + (glyph / L.atlasCols) * L.atlasCell + inset);
+    const float cs = static_cast<float>(L.atlasCell);
     // Center the atlas cell on the grid cell (integer pixels -> 1:1 copy).
-    const float dx = std::floor(x + (cellW_ - cs) * 0.5f);
-    const float dy = std::floor(y + (cellH_ - cs) * 0.5f);
-    const D2D1_RECT_F dst = D2D1::RectF(dx, dy, dx + cs, dy + cs);
-    const D2D1_RECT_F src = D2D1::RectF(sx, sy, sx + cs, sy + cs);
-    rt_->DrawBitmap(atlas_[tint].Get(), dst, std::min(1.0f, opacity), D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-                    src);
+    const float dx = std::floor(L.offsetX + c * L.cellW + (L.cellW - cs) * 0.5f) + inset;
+    const float dy = std::floor(r * L.cellH + (L.cellH - cs) * 0.5f) + inset;
+    const float sz = static_cast<float>(size);
+    rt_->DrawBitmap(L.atlas.Get(), D2D1::RectF(dx, dy, dx + sz, dy + sz), std::min(1.0f, opacity),
+                    D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1::RectF(sx, sy, sx + sz, sy + sz));
+}
+
+void MatrixView::RenderLayer(Layer& L, bool isFront) {
+    const int cells = static_cast<int>(L.grid.size());
+    const float la = LargeAlpha();
+    const bool largeActive = isFront && la > 0.0f && largeMask_.size() == L.grid.size();
+    // While a large message is shown, the rest of the rain is dimmed a little.
+    const float dim = 1.0f - 0.55f * la;
+    auto dimAt = [&](int i) { return largeActive ? dim + (1.0f - dim) * largeMask_[i] : dim; };
+    auto glyphAt = [&](int i) { return L.override_[i] != kNoGlyph ? L.override_[i] : L.grid[i]; };
+
+    // Pass 1: glow
+    const float glowK = settings_.glow / 10.0f * (isFront ? 1.0f : 0.6f);
+    if (glowK > 0.0f && L.hasGlow) {
+        for (int i = 0; i < cells; ++i) {
+            const float b = L.lum[i] * L.brightness * dimAt(i);
+            if (L.headAlpha[i] > 0.05f && isFront)
+                DrawCell(L, kGlowHead, i, glyphAt(i), glowK * L.headAlpha[i] * 0.9f * dimAt(i));
+            else if (L.headAlpha[i] > 0.05f)
+                DrawCell(L, kGlowTrail, i, glyphAt(i), glowK * L.headAlpha[i] * 0.5f * L.brightness);
+            else if (b > 0.35f)
+                DrawCell(L, kGlowTrail, i, glyphAt(i), glowK * (b - 0.35f) / 0.65f * 0.75f);
+        }
+        if (largeActive)
+            for (int i = 0; i < cells; ++i)
+                if (largeMask_[i] > 0.3f) DrawCell(L, kGlowTrail, i, L.grid[i], glowK * la * largeMask_[i] * 0.6f);
+    }
+
+    // Pass 2: characters
+    for (int i = 0; i < cells; ++i) {
+        const float b = L.lum[i] * L.brightness * dimAt(i);
+        if (b >= (isFront ? 0.02f : 0.035f)) {
+            const uint16_t glyph = glyphAt(i);
+            int level;
+            float opacity;
+            if (L.override_[i] != kNoGlyph) {
+                level = 4; // messages stay bright and readable
+                opacity = std::max(b, 0.6f);
+            } else if (settings_.colorGradient) {
+                level = b < 0.16f ? 0 : b < 0.34f ? 1 : b < 0.58f ? 2 : b < 0.86f ? 3 : 4;
+                opacity = std::min(1.0f, 0.25f + b);
+            } else {
+                level = 3;
+                opacity = b;
+            }
+            if (glyph != spaceGlyph_) DrawCell(L, level, i, glyph, opacity);
+        }
+        if (L.headAlpha[i] > 0.02f) {
+            // Background layers get a softer leading character, so they do not sparkle.
+            if (isFront)
+                DrawCell(L, 5, i, glyphAt(i), L.headAlpha[i] * dimAt(i));
+            else
+                DrawCell(L, 3, i, glyphAt(i), L.headAlpha[i] * (L.brightness + 0.15f) * dimAt(i));
+        }
+    }
+
+    // Large message: the characters inside the letters light up.
+    if (largeActive) {
+        for (int i = 0; i < cells; ++i) {
+            const float m = largeMask_[i];
+            if (m <= 0.02f) continue;
+            DrawCell(L, 4, i, L.grid[i], la * m);
+            if (m > 0.8f) DrawCell(L, 5, i, L.grid[i], la * 0.25f);
+        }
+    }
+
+    // Glints
+    for (const auto& g : L.glints) {
+        const float p = std::sin(3.14159265f * g.time / g.duration) * (isFront ? 1.0f : 0.6f);
+        if (glowK > 0.0f && L.hasGlow) DrawCell(L, kGlowHead, g.cell, glyphAt(g.cell), p * glowK);
+        DrawCell(L, 5, g.cell, glyphAt(g.cell), p);
+    }
 }
 
 void MatrixView::Render() {
@@ -502,67 +867,14 @@ void MatrixView::Render() {
     rt_->SetTransform(D2D1::Matrix3x2F::Identity());
     rt_->Clear(D2D1::ColorF(0, 0, 0, 1));
 
-    // While a large message is shown, the rest of the rain is dimmed a little.
-    const float largeAlpha = LargeAlpha();
-    const bool largeActive = largeAlpha > 0.0f && largeMask_.size() == grid_.size();
-    const float rainDim = 1.0f - 0.55f * largeAlpha;
+    for (size_t i = 0; i < layers_.size(); ++i) RenderLayer(layers_[i], i + 1 == layers_.size());
 
-    rowMask_.assign(rows_, 0);
-    for (int c = 0; c < cols_; ++c) {
-        const float x = static_cast<float>(offsetX_ + c * cellW_);
-
-        // Rows occupied by a visible message are not overdrawn by other drops in this column.
-        bool anyMask = false;
-        for (const auto& d : columns_[c].drops) {
-            if (d.message < 0) continue;
-            const int from = std::max({0, d.msgRow, static_cast<int>(std::ceil(d.head - d.length))});
-            const int to = std::min({rows_ - 1, d.msgRow + d.msgLength - 1, static_cast<int>(std::floor(d.head))});
-            for (int r = from; r <= to; ++r) rowMask_[r] = 1;
-            anyMask = anyMask || from <= to;
-        }
-
-        for (const auto& d : columns_[c].drops) {
-            const int headRow = static_cast<int>(std::floor(d.head));
-            const int top = std::max(0, static_cast<int>(std::ceil(d.head - d.length)));
-            const int bottom = std::min(rows_ - 1, headRow);
-            for (int r = top; r <= bottom; ++r) {
-                const float dist = d.head - r;
-                const float i = 1.0f - dist / d.length;
-                if (i <= 0.0f) continue;
-                const float y = static_cast<float>(r * cellH_);
-
-                const bool isMsg = d.message >= 0 && r >= d.msgRow && r < d.msgRow + d.msgLength;
-                if (!isMsg && anyMask && rowMask_[r]) continue;
-                const uint16_t glyph =
-                    isMsg ? messages_[d.message][d.msgOffset + (r - d.msgRow)] : grid_[static_cast<size_t>(r) * cols_ + c];
-
-                if (r == headRow) {
-                    DrawGlyph(TintHead, glyph, x, y, 1.0f);
-                } else if (isMsg) {
-                    if (glyph != spaceGlyph_) DrawGlyph(TintBright, glyph, x, y, std::max(0.5f, i));
-                } else {
-                    const float dim = largeActive ? rainDim + (1.0f - rainDim) * largeMask_[static_cast<size_t>(r) * cols_ + c] : 1.0f;
-                    DrawGlyph(TintBase, glyph, x, y, std::pow(i, 1.5f) * d.brightness * dim);
-                    if (r == headRow - 1 && settings_.brightHeads) DrawGlyph(TintHead, glyph, x, y, 0.35f);
-                }
-            }
-        }
-        if (anyMask) std::fill(rowMask_.begin(), rowMask_.end(), 0);
-    }
-
-    // Large message: the characters inside the letters light up.
-    if (largeActive) {
-        for (int r = 0; r < rows_; ++r) {
-            const float y = static_cast<float>(r * cellH_);
-            for (int c = 0; c < cols_; ++c) {
-                const size_t idx = static_cast<size_t>(r) * cols_ + c;
-                const float m = largeMask_[idx];
-                if (m <= 0.02f) continue;
-                const float x = static_cast<float>(offsetX_ + c * cellW_);
-                DrawGlyph(TintBright, grid_[idx], x, y, largeAlpha * m);
-                if (m > 0.8f) DrawGlyph(TintHead, grid_[idx], x, y, largeAlpha * 0.25f);
-            }
-        }
+    // Film grain: the noise tile moves randomly every frame.
+    if (grainBrush_) {
+        grainBrush_->SetTransform(D2D1::Matrix3x2F::Translation(Rand(0.0f, static_cast<float>(kGrainSize)),
+                                                               Rand(0.0f, static_cast<float>(kGrainSize))));
+        rt_->FillRectangle(D2D1::RectF(0, 0, static_cast<float>(width_), static_cast<float>(height_)),
+                           grainBrush_.Get());
     }
 
     const HRESULT hr = rt_->EndDraw();
@@ -609,7 +921,7 @@ void MatrixView::UpdateLarge(double dt) {
         pick = (pick + 1 + RandInt(0, static_cast<int>(largeTexts_.size()) - 2)) % static_cast<int>(largeTexts_.size());
     lastLarge_ = pick;
 
-    if (BuildLargeMask(largeTexts_[pick]))
+    if (BuildLargeMask(layers_.back(), largeTexts_[pick]))
         largeTime_ = 0.0;
     else
         largeTimer_ = 10.0; // rendering failed - try again later
@@ -617,12 +929,12 @@ void MatrixView::UpdateLarge(double dt) {
 
 // Renders the text in software into a small bitmap (one cell = sub x sub samples,
 // corrected for the non-square cells) and converts the coverage into a per-cell mask.
-bool MatrixView::BuildLargeMask(const std::wstring& text) {
-    if (!Graphics::D2D() || !Graphics::DWrite() || cols_ < 4 || rows_ < 3) return false;
+bool MatrixView::BuildLargeMask(const Layer& L, const std::wstring& text) {
+    if (!Graphics::D2D() || !Graphics::DWrite() || L.cols < 4 || L.rows < 3) return false;
 
     const int sub = 4;
-    const UINT w = static_cast<UINT>(cols_ * sub);
-    const UINT h = static_cast<UINT>(std::max(1L, std::lround(rows_ * sub * static_cast<float>(cellH_) / cellW_)));
+    const UINT w = static_cast<UINT>(L.cols * sub);
+    const UINT h = static_cast<UINT>(std::max(1L, std::lround(L.rows * sub * static_cast<float>(L.cellH) / L.cellW)));
 
     ComPtr<IWICImagingFactory> wic;
     if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))))
@@ -700,11 +1012,11 @@ bool MatrixView::BuildLargeMask(const std::wstring& text) {
     BYTE* data = nullptr;
     if (FAILED(lock->GetStride(&stride)) || FAILED(lock->GetDataPointer(&bufSize, &data)) || !data) return false;
 
-    largeMask_.assign(grid_.size(), 0.0f);
-    for (int r = 0; r < rows_; ++r) {
-        const UINT y0 = static_cast<UINT>(static_cast<double>(r) * h / rows_);
-        const UINT y1 = std::max(y0 + 1, static_cast<UINT>(static_cast<double>(r + 1) * h / rows_));
-        for (int c = 0; c < cols_; ++c) {
+    largeMask_.assign(L.grid.size(), 0.0f);
+    for (int r = 0; r < L.rows; ++r) {
+        const UINT y0 = static_cast<UINT>(static_cast<double>(r) * h / L.rows);
+        const UINT y1 = std::max(y0 + 1, static_cast<UINT>(static_cast<double>(r + 1) * h / L.rows));
+        for (int c = 0; c < L.cols; ++c) {
             unsigned sum = 0, count = 0;
             for (UINT y = y0; y < y1 && y < h; ++y) {
                 const BYTE* row = data + static_cast<size_t>(y) * stride;
@@ -714,7 +1026,7 @@ bool MatrixView::BuildLargeMask(const std::wstring& text) {
                 }
             }
             const float coverage = count ? sum / (255.0f * count) : 0.0f;
-            largeMask_[static_cast<size_t>(r) * cols_ + c] = SmoothStep(0.25f, 0.6f, coverage);
+            largeMask_[static_cast<size_t>(r) * L.cols + c] = SmoothStep(0.25f, 0.6f, coverage);
         }
     }
     return true;

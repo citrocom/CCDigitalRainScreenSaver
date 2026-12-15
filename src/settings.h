@@ -61,6 +61,15 @@ struct Settings {
     int density = 6;       // 1..10
     int trailLength = 5;   // 1..10
     int mutation = 4;      // 0..10 (how often characters change)
+    // Visual effects (version 1.4.0)
+    int glow = 6;              // 0..10, 0 = off
+    bool boldChars = true;
+    bool colorGradient = true;
+    bool afterglow = true;
+    bool depthLayers = true;
+    bool glints = true;
+    bool filmGrain = true;
+    bool smoothMotion = true;
     MonitorMode monitorMode = MonitorMode::All;
     std::wstring monitorDevice; // e.g. \\.\DISPLAY2 (MonitorMode::Specific)
     std::wstring language;      // settings dialog language code, empty = system language

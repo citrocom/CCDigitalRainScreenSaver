@@ -47,6 +47,9 @@ const TextDef kTexts[] = {
     {IDC_LARGE_TEMPLATES, S_BTN_TEMPLATES}, {IDC_LBL_LARGE_FREQ, S_LBL_FREQ},   {IDC_LBL_LARGE_DUR, S_LBL_DUR},
     {IDC_HINT_LARGE, S_HINT_LARGE},         {IDC_DEFAULTS, S_BTN_DEFAULTS},     {IDC_TEST, S_BTN_TEST},
     {IDOK, S_BTN_OK},                       {IDCANCEL, S_BTN_CANCEL},
+    {IDC_BOLD, S_CHK_BOLD},                 {IDC_LBL_GLOW, S_LBL_GLOW},         {IDC_GRP_EFFECTS, S_GRP_EFFECTS},
+    {IDC_FX_GRADIENT, S_CHK_GRADIENT},      {IDC_FX_AFTERGLOW, S_CHK_AFTERGLOW}, {IDC_FX_DEPTH, S_CHK_DEPTH},
+    {IDC_FX_GLINTS, S_CHK_GLINTS},          {IDC_FX_GRAIN, S_CHK_GRAIN},        {IDC_FX_SMOOTH, S_CHK_SMOOTH},
 };
 
 // Tool tips (label and control share the same tip)
@@ -62,6 +65,9 @@ const TextDef kTips[] = {
     {IDC_LARGE_ENABLE, S_TT_SHOW_LARGE}, {IDC_LARGE_TEMPLATES, S_TT_TEMPLATES}, {IDC_LBL_LARGE_FREQ, S_TT_FREQ_LARGE},
     {IDC_LARGE_FREQ, S_TT_FREQ_LARGE},   {IDC_LBL_LARGE_DUR, S_TT_DUR},      {IDC_LARGE_DUR, S_TT_DUR},
     {IDC_DEFAULTS, S_TT_DEFAULTS},       {IDC_TEST, S_TT_TEST},
+    {IDC_BOLD, S_TT_BOLD},               {IDC_LBL_GLOW, S_TT_GLOW},          {IDC_GLOW, S_TT_GLOW},
+    {IDC_FX_GRADIENT, S_TT_GRADIENT},    {IDC_FX_AFTERGLOW, S_TT_AFTERGLOW}, {IDC_FX_DEPTH, S_TT_DEPTH},
+    {IDC_FX_GLINTS, S_TT_GLINTS},        {IDC_FX_GRAIN, S_TT_GRAIN},         {IDC_FX_SMOOTH, S_TT_SMOOTH},
 };
 
 struct SliderDef {
@@ -77,6 +83,20 @@ const SliderDef kSliders[] = {
     {IDC_MUTATION, IDC_MUTATION_VAL, 0, 10}, {IDC_MSG_FREQ, IDC_MSG_FREQ_VAL, 1, kFrequencyLevels},
     {IDC_LARGE_FREQ, IDC_LARGE_FREQ_VAL, 1, kFrequencyLevels},
     {IDC_LARGE_DUR, IDC_LARGE_DUR_VAL, kMinLargeDuration, kMaxLargeDuration},
+    {IDC_GLOW, IDC_GLOW_VAL, 0, 10},
+};
+
+// Effect check boxes and the corresponding settings
+struct EffectDef {
+    int id;
+    bool Settings::*value;
+};
+
+const EffectDef kEffects[] = {
+    {IDC_BOLD, &Settings::boldChars},          {IDC_FX_GRADIENT, &Settings::colorGradient},
+    {IDC_FX_AFTERGLOW, &Settings::afterglow},  {IDC_FX_DEPTH, &Settings::depthLayers},
+    {IDC_FX_GLINTS, &Settings::glints},        {IDC_FX_GRAIN, &Settings::filmGrain},
+    {IDC_FX_SMOOTH, &Settings::smoothMotion},
 };
 
 void SetPerMinuteLabel(HWND dlg, int id, double perMinute) {
@@ -175,6 +195,8 @@ void FillControls(HWND dlg, DialogState* st) {
     SetSlider(dlg, IDC_MSG_FREQ, s.messageFrequency);
     SetSlider(dlg, IDC_LARGE_FREQ, s.largeFrequency);
     SetSlider(dlg, IDC_LARGE_DUR, s.largeDuration);
+    SetSlider(dlg, IDC_GLOW, s.glow);
+    for (const auto& e : kEffects) CheckDlgButton(dlg, e.id, (s.*e.value) ? BST_CHECKED : BST_UNCHECKED);
 
     int monitorSel = 0;
     if (s.monitorMode == MonitorMode::Primary) monitorSel = 1;
@@ -217,6 +239,8 @@ Settings ReadControls(HWND dlg, const DialogState* st) {
     s.messageFrequency = GetSlider(dlg, IDC_MSG_FREQ);
     s.largeFrequency = GetSlider(dlg, IDC_LARGE_FREQ);
     s.largeDuration = GetSlider(dlg, IDC_LARGE_DUR);
+    s.glow = GetSlider(dlg, IDC_GLOW);
+    for (const auto& e : kEffects) s.*e.value = IsDlgButtonChecked(dlg, e.id) == BST_CHECKED;
 
     const int monitorSel = static_cast<int>(SendDlgItemMessageW(dlg, IDC_MONITOR, CB_GETCURSEL, 0, 0));
     if (monitorSel <= 0) {

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.4.0 – 2026-12-15
+
+New look, closer to the film (all effects enabled by default, each can be switched off):
+
+- Glow around bright characters, adjustable ("Glow" 0–10)
+- Color gradient: trails fade from almost white through bright green to dark, slightly cooler green
+- Afterglow: characters keep glowing faintly after a trail has passed, the screen is never empty
+- Bold, slightly larger characters
+- Depth: two background layers with smaller, slower and darker characters
+- Glints: single characters flash up briefly
+- Film grain: fine moving noise over the picture
+- Smooth motion: the leading character fades from row to row
+- Characters change mostly near the leading character and in the bright part of the trail
+- The screen starts with rain already in progress instead of an empty screen
+- New "Effects" group in the settings dialog (translated, with tool tips)
+- Rendering uses a single glyph atlas per layer, so Direct2D can batch the draw calls
+
 ## 1.3.0 – 2026-12-15
 
 - Settings dialog translated into German, French, Spanish, Italian, Portuguese, Dutch, Polish and

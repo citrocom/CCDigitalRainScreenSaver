@@ -121,6 +121,7 @@ void Settings::Clamp() {
     density = std::clamp(density, 1, 10);
     trailLength = std::clamp(trailLength, 1, 10);
     mutation = std::clamp(mutation, 0, 10);
+    glow = std::clamp(glow, 0, 10);
     if (static_cast<int>(monitorMode) < 0 || static_cast<int>(monitorMode) > 2) monitorMode = MonitorMode::All;
     messageFrequency = std::clamp(messageFrequency, 1, kFrequencyLevels);
     largeFrequency = std::clamp(largeFrequency, 1, kFrequencyLevels);
@@ -146,6 +147,14 @@ void Settings::Load() {
     density = static_cast<int>(ReadDword(key, L"Density", density));
     trailLength = static_cast<int>(ReadDword(key, L"TrailLength", trailLength));
     mutation = static_cast<int>(ReadDword(key, L"Mutation", mutation));
+    glow = static_cast<int>(ReadDword(key, L"Glow", glow));
+    boldChars = ReadDword(key, L"BoldCharacters", boldChars) != 0;
+    colorGradient = ReadDword(key, L"ColorGradient", colorGradient) != 0;
+    afterglow = ReadDword(key, L"Afterglow", afterglow) != 0;
+    depthLayers = ReadDword(key, L"DepthLayers", depthLayers) != 0;
+    glints = ReadDword(key, L"Glints", glints) != 0;
+    filmGrain = ReadDword(key, L"FilmGrain", filmGrain) != 0;
+    smoothMotion = ReadDword(key, L"SmoothMotion", smoothMotion) != 0;
     monitorMode = static_cast<MonitorMode>(ReadDword(key, L"MonitorMode", static_cast<DWORD>(monitorMode)));
     monitorDevice = ReadString(key, L"MonitorDevice", L"");
     language = ReadString(key, L"Language", L"");
@@ -187,6 +196,14 @@ void Settings::Save() const {
     WriteDword(key, L"Density", static_cast<DWORD>(density));
     WriteDword(key, L"TrailLength", static_cast<DWORD>(trailLength));
     WriteDword(key, L"Mutation", static_cast<DWORD>(mutation));
+    WriteDword(key, L"Glow", static_cast<DWORD>(glow));
+    WriteDword(key, L"BoldCharacters", boldChars ? 1 : 0);
+    WriteDword(key, L"ColorGradient", colorGradient ? 1 : 0);
+    WriteDword(key, L"Afterglow", afterglow ? 1 : 0);
+    WriteDword(key, L"DepthLayers", depthLayers ? 1 : 0);
+    WriteDword(key, L"Glints", glints ? 1 : 0);
+    WriteDword(key, L"FilmGrain", filmGrain ? 1 : 0);
+    WriteDword(key, L"SmoothMotion", smoothMotion ? 1 : 0);
     WriteDword(key, L"MonitorMode", static_cast<DWORD>(monitorMode));
     WriteString(key, L"MonitorDevice", monitorDevice);
     WriteString(key, L"Language", language);

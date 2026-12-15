@@ -2,7 +2,7 @@
 # CCDigitalRainScreenSaver - Copyright (c) 2026 Markus Debus
 
 cmake_minimum_required(VERSION 3.16)
-project(CCDigitalRainScreenSaver VERSION 1.3.0 LANGUAGES CXX RC)
+project(CCDigitalRainScreenSaver VERSION 1.4.0 LANGUAGES CXX RC)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

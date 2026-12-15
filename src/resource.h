@@ -5,11 +5,11 @@
 #pragma once
 
 #define CCM_VERSION_MAJOR 1
-#define CCM_VERSION_MINOR 3
+#define CCM_VERSION_MINOR 4
 #define CCM_VERSION_PATCH 0
 #define CCM_VERSION_BUILD 0
-#define CCM_VERSION_STRING "1.3.0.0"
-#define CCM_VERSION_DISPLAY L"1.3.0"
+#define CCM_VERSION_STRING "1.4.0.0"
+#define CCM_VERSION_DISPLAY L"1.4.0"
 
 // String table: ID 1 is the name Windows shows in the screen saver list.
 #define IDS_DESCRIPTION 1
@@ -68,5 +68,16 @@
 #define IDC_LBL_LARGE_FREQ 1116
 #define IDC_LBL_LARGE_DUR 1117
 #define IDC_HINT_LARGE 1118
+#define IDC_BOLD 1120
+#define IDC_GLOW 1121
+#define IDC_GLOW_VAL 1122
+#define IDC_LBL_GLOW 1123
+#define IDC_GRP_EFFECTS 1124
+#define IDC_FX_GRADIENT 1125
+#define IDC_FX_AFTERGLOW 1126
+#define IDC_FX_DEPTH 1127
+#define IDC_FX_GLINTS 1128
+#define IDC_FX_GRAIN 1129
+#define IDC_FX_SMOOTH 1130
 #define IDC_TEST 1051
 #define IDC_VERSION 1052
