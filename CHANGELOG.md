@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1 – 2026-12-18
+
+- The monitor now goes into standby when the display timeout of the power plan expires: the screen saver
+  swallowed the Windows request to switch the monitor off (SC_MONITORPOWER), so the monitor stayed on forever
+- While the monitor is off, the screen saver pauses (no drawing) instead of rendering in the dark
+
 ## 1.4.0 – 2026-12-15
 
 New look, closer to the film (all effects enabled by default, each can be switched off):

@@ -6,10 +6,10 @@
 
 #define CCM_VERSION_MAJOR 1
 #define CCM_VERSION_MINOR 4
-#define CCM_VERSION_PATCH 0
+#define CCM_VERSION_PATCH 1
 #define CCM_VERSION_BUILD 0
-#define CCM_VERSION_STRING "1.4.0.0"
-#define CCM_VERSION_DISPLAY L"1.4.0"
+#define CCM_VERSION_STRING "1.4.1.0"
+#define CCM_VERSION_DISPLAY L"1.4.1"
 
 // String table: ID 1 is the name Windows shows in the screen saver list.
 #define IDS_DESCRIPTION 1
